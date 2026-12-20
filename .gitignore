@@ -1,0 +1,7 @@
+# meetdata en logboek blijven lokaal
+data.js
+data.tmp
+Input/
+ophalen.log
+__pycache__/
+site/

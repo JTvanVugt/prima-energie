@@ -1,0 +1,63 @@
+name: Data verversen
+
+on:
+  schedule:
+    - cron: "30 5 * * *"   # dagelijks 05:30 UTC (06:30 's winters, 07:30 's zomers)
+  workflow_dispatch:        # handmatig starten via GitHub (ook vanuit de GitHub-app)
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write            # om de dagelijkse planning actief te houden
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  verversen:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - run: pip install cryptography
+
+      - name: Ophalen uit het Prima Power-portaal
+        env:
+          PRIMA_EMAIL: ${{ secrets.PRIMA_EMAIL }}
+          PRIMA_WACHTWOORD: ${{ secrets.PRIMA_WACHTWOORD }}
+          PRIMA_PAGINA_WACHTWOORD: ${{ secrets.PRIMA_PAGINA_WACHTWOORD }}
+        run: |
+          test -n "$PRIMA_PAGINA_WACHTWOORD" || { echo "Geheim PRIMA_PAGINA_WACHTWOORD ontbreekt"; exit 1; }
+          python ophalen.py --stil
+          grep -q "window.PRIMA_ENC" data.js || { echo "data.js is niet versleuteld"; exit 1; }
+
+      - name: Site samenstellen
+        run: |
+          mkdir site
+          cp energie-vergelijker.html site/index.html
+          cp data.js site/
+          cp -r pwa site/
+          touch site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      # GitHub zet geplande taken uit na 60 dagen zonder activiteit; dit houdt de planning aan.
+      - name: Planning actief houden
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/ververs.yml/enable" || true

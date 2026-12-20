@@ -1,0 +1,889 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Energieverbruik vergelijken</title>
+<meta name="theme-color" content="#2a78d6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Energie">
+<link rel="manifest" href="pwa/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="pwa/icon-192.png">
+<link rel="apple-touch-icon" href="pwa/apple-touch-icon.png">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f3f3f1; --surface:#fcfcfb; --surface2:#f0efec; --border:#e1e0db;
+  --text:#0b0b0b; --text2:#52514e; --muted:#76756f; --grid:#ebeae6; --other:#bdbcb5;
+  --accent:#2a78d6; --accent-ink:#ffffff;
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4; --s6:#008300; --s7:#6250d6; --s8:#e34948;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#121211; --surface:#1a1a19; --surface2:#242422; --border:#30302d;
+    --text:#f0efec; --text2:#c3c2b7; --muted:#8f8e86; --grid:#2a2a28; --other:#5a5a54;
+    --accent:#3987e5; --accent-ink:#ffffff;
+    --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#0ca30c; --s7:#9085e9; --s8:#e66767;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#121211; --surface:#1a1a19; --surface2:#242422; --border:#30302d;
+  --text:#f0efec; --text2:#c3c2b7; --muted:#8f8e86; --grid:#2a2a28; --other:#5a5a54;
+  --accent:#3987e5; --accent-ink:#ffffff;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#0ca30c; --s7:#9085e9; --s8:#e66767;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;margin-bottom:16px}
+h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.01em}
+.sub{color:var(--text2);margin:2px 0 0;font-size:14px}
+.fresh{font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text2);font-variant-numeric:tabular-nums}
+.fresh.stale{border-color:#d03b3b;color:var(--text);background:color-mix(in srgb,#d03b3b 12%,var(--surface))}
+.fresh b{color:var(--text);font-weight:600}
+.btn{font:inherit;font-size:14px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:7px 12px;border-radius:8px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.small{font-size:13px;padding:4px 9px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px}
+.controls{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:flex-end;margin-bottom:14px}
+.ctl label.cap{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--surface)}
+.seg button{font:inherit;font-size:14px;border:0;background:transparent;color:var(--text2);padding:6px 12px;cursor:pointer;border-right:1px solid var(--border)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.seg button:disabled{opacity:.4;cursor:not-allowed}
+select{font:inherit;font-size:14px;padding:6px 8px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+.chk{display:inline-flex;gap:6px;align-items:center;font-size:14px;color:var(--text2);padding:6px 0}
+.years{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:inherit;font-size:13px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface);color:var(--text2);border-radius:999px;padding:4px 10px 4px 8px;cursor:pointer}
+.chip .sw{width:10px;height:10px;border-radius:3px;background:var(--c);opacity:.25}
+.chip[aria-pressed="true"]{color:var(--text);border-color:var(--muted)}
+.chip[aria-pressed="true"] .sw{opacity:1}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:14px}
+.kpi .lbl{font-size:13px;color:var(--text2)}
+.kpi .val{font-size:26px;font-weight:650;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.kpi .val small{font-size:14px;font-weight:500;color:var(--text2);margin-left:4px}
+.kpi .cmp{font-size:13px;color:var(--text2);font-variant-numeric:tabular-nums}
+.delta{font-weight:600;color:var(--text)}
+.chart-box{position:relative;height:420px}
+@media (max-width:640px){.chart-box{height:320px}}
+.section-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:22px 0 8px}
+.section-h h2{font-size:16px;margin:0;font-weight:650}
+.note{font-size:13px;color:var(--muted)}
+.tbl-wrap{overflow:auto;max-height:520px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--grid)}
+th:first-child,td:first-child{text-align:left}
+thead th{position:sticky;top:0;background:var(--surface2);color:var(--text2);font-weight:600;font-size:13px;z-index:1}
+tbody tr:hover td{background:var(--surface2)}
+td.part{color:var(--muted)}
+.empty{text-align:center;padding:40px 20px}
+.empty ol{text-align:left;max-width:640px;margin:16px auto;color:var(--text2)}
+.empty code{background:var(--surface2);padding:1px 5px;border-radius:4px}
+.drop{position:fixed;inset:0;background:color-mix(in srgb,var(--accent) 18%,transparent);border:3px dashed var(--accent);display:none;align-items:center;justify-content:center;font-size:22px;font-weight:600;z-index:10;color:var(--text)}
+body.dragging .drop{display:flex}
+.series-list{font-size:13px;color:var(--text2);margin-top:6px}
+.hidden{display:none!important}
+.legend-note{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+.legend-note span{display:inline-flex;align-items:center;gap:6px}
+.dash{display:inline-block;width:22px;border-top:2px dashed var(--muted)}
+.lock{max-width:380px;margin:40px auto;text-align:center}
+.lock input[type=password]{font:inherit;font-size:16px;width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);margin:12px 0 8px}
+.lock .err{color:#d03b3b;font-size:14px;min-height:1.4em;margin:4px 0}
+</style>
+</head>
+<body>
+<div class="drop">Laat de bestanden hier los</div>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Energieverbruik vergelijken</h1>
+      <p class="sub">Data uit het Prima Energie-portaal</p>
+    </div>
+    <div id="freshness" class="fresh hidden" role="status"></div>
+  </header>
+
+  <form id="lock" class="card lock hidden" autocomplete="on">
+    <h2 style="margin:0 0 6px;font-size:18px">Pagina ontgrendelen</h2>
+    <p class="note" style="margin:0">De verbruiksdata is versleuteld. Vul het paginawachtwoord in.</p>
+    <input type="text" name="username" value="energie" autocomplete="username" class="hidden" aria-hidden="true">
+    <input type="password" id="lockPw" autocomplete="current-password" aria-label="Paginawachtwoord" required>
+    <label class="chk" style="justify-content:center"><input type="checkbox" id="lockRemember" checked> Onthouden op dit apparaat</label>
+    <p class="err" id="lockErr" role="alert"></p>
+    <button class="btn primary" id="lockBtn" type="submit">Openen</button>
+  </form>
+
+  <div id="empty" class="card empty">
+    <h2 style="margin:0 0 6px;font-size:18px">Nog geen data geladen</h2>
+    <p class="note" style="margin:0">Normaal komt de data automatisch uit <code>data.js</code>. Draai <code>python ophalen.py</code> in de projectmap, of laad handmatig een export:</p>
+    <p><input type="file" id="file" accept=".json,.har,.txt,application/json" multiple class="hidden">
+      <button class="btn primary" id="btnLoad">Bestanden laden…</button></p>
+    <p class="note" style="margin:0">Of sleep een of meer JSON-bestanden (of een HAR-bestand) hierheen. Zo haal je ze uit het portaal:</p>
+    <ol>
+      <li>Log in op het portaal en open <code>/grafieken/&lt;nummer&gt;</code> voor een onderdeel.</li>
+      <li>Druk op F12 → tabblad <b>Netwerk</b> → filter <b>Fetch/XHR</b> → ververs de pagina.</li>
+      <li>Rechtermuisklik op het verzoek met de meetwaarden → <b>Kopiëren → Antwoord kopiëren</b>, en sla het op als <code>.json</code>.</li>
+      <li>Herhaal voor warm tapwater, warmte, koeling en kWh. Eén HAR-bestand met alle verzoeken werkt ook.</li>
+    </ol>
+    <p class="note">De verbruiksdata blijft in deze browser. Voor de weervergelijking haalt de pagina temperaturen op bij Open-Meteo voor de gekozen plaats (alleen de coördinaten van die plaats worden verstuurd).</p>
+  </div>
+
+  <main id="app" class="hidden">
+    <div class="controls">
+      <div class="ctl"><label class="cap">Onderdeel</label><div class="seg" id="segSeries"></div></div>
+      <div class="ctl"><label class="cap">Niveau</label><div class="seg" id="segLevel">
+        <button data-v="day">Dag</button><button data-v="week">Week</button><button data-v="month">Maand</button></div></div>
+      <div class="ctl"><label class="cap">Weergave</label><div class="seg" id="segMode">
+        <button data-v="period">Per periode</button><button data-v="cum">Cumulatief</button></div></div>
+      <div class="ctl"><label class="cap">Maanden</label>
+        <select id="mFrom" aria-label="Van maand"></select> – <select id="mTo" aria-label="Tot en met maand"></select></div>
+      <div class="ctl" id="smoothCtl"><label class="chk"><input type="checkbox" id="smooth"> 7-daags gemiddelde</label></div>
+    </div>
+    <div class="controls">
+      <div class="ctl"><label class="cap">Weer</label><div class="seg" id="segCorr">
+        <button data-v="orig" title="De cijfers zoals gemeten">Origineel</button>
+        <button data-v="per" title="Verbruik gedeeld door het aantal graaddagen">Per graaddag</button>
+        <button data-v="norm" title="Verbruik omgerekend naar een normaal weerjaar (1991–2020)">Normaal weerjaar</button></div></div>
+      <div class="ctl"><label class="cap">Weer van</label>
+        <select id="place" aria-label="Plaats voor weerdata"></select>
+        <button class="btn small" id="btnWeather">Bijwerken</button></div>
+      <div class="ctl"><span class="note" id="weatherStatus"></span></div>
+    </div>
+    <div class="ctl" style="margin-bottom:14px"><label class="cap">Jaren</label><div class="years" id="years"></div></div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card">
+      <div class="chart-box"><canvas id="chart" aria-label="Verbruiksgrafiek per jaar" role="img"></canvas></div>
+      <div class="legend-note">
+        <span><i class="dash"></i> onvolledige periode (lichtere staaf / stippellijn)</span>
+        <span id="dataRange"></span>
+      </div>
+    </div>
+
+    <div class="section-h"><h2 id="wTitle">Weer</h2><span class="note" id="wNote"></span></div>
+    <div class="card">
+      <div class="chart-box" style="height:300px"><canvas id="wchart" aria-label="Weergrafiek per jaar" role="img"></canvas></div>
+      <div class="legend-note"><span><i class="dash"></i> normaal (gemiddelde 1991–2020)</span>
+        <span>Weerdata: Open-Meteo (ERA5-heranalyse), daggemiddelde temperatuur</span></div>
+    </div>
+
+    <div class="section-h"><h2 id="tblTitle">Per periode</h2>
+      <button class="btn small" id="btnCsv">Exporteer CSV</button></div>
+    <div class="tbl-wrap"><table id="tblPeriod"></table></div>
+    <p class="note">† = onvolledige periode (dagen ontbreken, bijv. lopende maand) · * = bevat door het portaal geschatte (geïnterpoleerde) dagen · ° = niet gecorrigeerd (te weinig graaddagen, bijv. zomer).</p>
+
+    <div class="section-h"><h2>Jaaroverzicht</h2></div>
+    <div class="tbl-wrap" style="max-height:none"><table id="tblYears"></table></div>
+
+    <div class="series-list" id="seriesList"></div>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<!-- data.js wordt gemaakt door ophalen.py; ontbreekt het, dan werkt slepen/laden gewoon -->
+<script>document.write('<script src="data.js?t=' + Date.now() + '" onerror="window.PRIMA_DATA=null"><\/script>');</script>
+<script>
+// CORE-START
+const DAY = 864e5;
+const MON = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
+const MONTH = ['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
+
+// --- tijd (Europe/Amsterdam, EU-zomertijdregel) ---
+function lastSun(y, m){ const d = new Date(Date.UTC(y, m, 0)); return Date.UTC(y, m-1, d.getUTCDate() - d.getUTCDay(), 1); }
+const dstCache = {};
+function offMs(t){ const y = new Date(t).getUTCFullYear(); const c = dstCache[y] || (dstCache[y] = [lastSun(y,3), lastSun(y,10)]); return (t >= c[0] && t < c[1] ? 120 : 60) * 60000; }
+function midnightUTC(dn){ const u = dn*DAY; return u - offMs(u - 3*3600e3); }
+function localDn(t){ return Math.floor((t + offMs(t)) / DAY); }
+function dnToYMD(dn){ const d = new Date(dn*DAY); return [d.getUTCFullYear(), d.getUTCMonth()+1, d.getUTCDate()]; }
+function ymdToDn(y, m, d){ return Math.round(Date.UTC(y, m-1, d) / DAY); }
+function dim(y, m){ return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+function isoWeek(dn){ const wd = (new Date(dn*DAY).getUTCDay() + 6) % 7; const th = dn - wd + 3; const ty = new Date(th*DAY).getUTCFullYear(); return [ty, Math.floor((th - ymdToDn(ty,1,1)) / 7) + 1]; }
+function sameDayYear(dn, y){ const [, m, d] = dnToYMD(dn); return ymdToDn(y, m, Math.min(d, dim(y, m))); }
+function fmtDate(dn){ const [y,m,d] = dnToYMD(dn); return `${d} ${MON[m-1]} ${y}`; }
+
+function num(x){
+  if (x == null) return null;
+  if (typeof x === 'number') return x;
+  if (typeof x === 'object' && 'parsedValue' in x) return +x.parsedValue;
+  const n = parseFloat(x); return isNaN(n) ? null : n;
+}
+const UNIT = {mj:'MJ', gj:'GJ', kwh:'kWh', mwh:'MWh', m3:'m³', 'm³':'m³', l:'liter'};
+function normUnit(u){ return u ? (UNIT[String(u).toLowerCase()] || u) : ''; }
+
+const ORDER = ['tapwater','warmte','koeling','kwh'];
+function classify(title, unit){
+  const t = String(title||'').toLowerCase(); const last = t.split('*').pop();
+  if (/tap|ww|water/.test(last)) return ['tapwater','Warm tapwater'];
+  if (/koud|koel|cool/.test(last)) return ['koeling','Koeling'];
+  if (/kwh|elek|stroom|power/.test(last) || /kwh/i.test(unit||'')) return ['kwh','Elektriciteit (kWh)'];
+  if (/warm|heat|verw/.test(last)) return ['warmte','Warmte'];
+  return ['p'+(title||Math.random()), title || 'Onbekend'];
+}
+
+// Zoek in een JSON-bestand of HAR naar objecten met meetwaarden
+function extractParams(json){
+  const out = [];
+  const visit = (o) => {
+    if (!o || typeof o !== 'object') return;
+    if (Array.isArray(o)) { o.forEach(visit); return; }
+    if (Array.isArray(o.values) && o.values.length && o.values[0] && 'value_i' in o.values[0]) { out.push(o); return; }
+    if (Array.isArray(o.t) && Array.isArray(o.v) && o.t.length === o.v.length) { out.push(o); return; } // compact (data.js)
+    if (o.log && Array.isArray(o.log.entries)) {
+      for (const e of o.log.entries) {
+        const c = e.response && e.response.content; if (!c || !c.text) continue;
+        let txt = c.text; if (c.encoding === 'base64') { try { txt = atob(txt); } catch(_) { continue; } }
+        if (txt.indexOf('value_i') < 0) continue;
+        try { visit(JSON.parse(txt)); } catch(_) {}
+      }
+      return;
+    }
+    for (const k in o) if (o[k] && typeof o[k] === 'object') visit(o[k]);
+  };
+  visit(json);
+  return out.map(o => o.t ? parseCompact(o) : parseParam(o)).filter(Boolean);
+}
+
+function parseCompact(o){
+  const interp = new Set(o.i || []);
+  const pts = o.t.map((s, k) => ({t: s * 1000, v: +o.v[k], i: interp.has(k)})).filter(p => isFinite(p.v));
+  return buildSeries(o, pts, o.unit, o.cunit, o.cunit ? +o.factor || 1 : 1);
+}
+function parseParam(o){
+  let pts = [], rawUnit = null, cUnit = null, factor = 1;
+  for (const v of o.values) {
+    if (!v || v.deleted) continue;
+    const t = Date.parse((v.import_ && v.import_.created_at) || v.created_at);
+    const val = num(v.value_i);
+    if (!isFinite(t) || val == null) continue;
+    pts.push({t, v: val, i: !!v.interpolated});
+    if (!rawUnit && v.unit) rawUnit = v.unit;
+    if (!cUnit && Array.isArray(v.converted) && val) {
+      const c = num(v.converted[0]);
+      if (c != null && v.converted[1]) { cUnit = v.converted[1]; factor = Number((c/val).toPrecision(6)); }
+    }
+  }
+  return buildSeries(o, pts, rawUnit, cUnit, factor);
+}
+function buildSeries(o, pts, rawUnit, cUnit, factor){
+  if (pts.length < 2) return null;
+  pts.sort((a,b) => a.t - b.t || a.i - b.i);
+  pts = pts.filter((p,k) => k === 0 || p.t !== pts[k-1].t);
+
+  const TOL = 3*3600e3;
+  let dnStart = localDn(pts[0].t); if (midnightUTC(dnStart) < pts[0].t - TOL) dnStart++;
+  const lastP = pts[pts.length-1];
+  let dnEnd = localDn(lastP.t); if (midnightUTC(dnEnd) > lastP.t + TOL) dnEnd--;
+
+  const R = [], E = []; let j = 0;
+  for (let dn = dnStart; dn <= dnEnd; dn++) {
+    const m = midnightUTC(dn);
+    while (j+1 < pts.length && pts[j+1].t <= m) j++;
+    const a = pts[j], b = pts[j+1];
+    let r, est;
+    if (Math.abs(a.t - m) <= TOL) { r = a.v; est = a.i; }
+    else if (b && Math.abs(b.t - m) <= TOL) { r = b.v; est = b.i; }
+    else if (b) { r = a.v + (b.v - a.v) * (m - a.t) / (b.t - a.t); est = true; }
+    else break;
+    R.push(r); E.push(est);
+  }
+  const vals = [], est = [];
+  for (let k = 0; k+1 < R.length; k++) {
+    let u = R[k+1] - R[k];
+    if (u < 0) { vals.push(null); est.push(1); continue; } // meterreset/terugloop
+    vals.push(Math.round(u * factor * 1e6) / 1e6);
+    est.push(E[k] || E[k+1] ? 1 : 0);
+  }
+  const [key, name] = classify(o.title, rawUnit);
+  return {key, name, title: o.title, id: o.id, unit: normUnit(cUnit || rawUnit), start: dnStart, vals, est, loaded: Date.now()};
+}
+
+// --- aggregatie ---
+function dayVal(s, dn){ const i = dn - s.start; return (i >= 0 && i < s.vals.length) ? s.vals[i] : null; }
+function lastDn(s){ return s.start + s.vals.length - 1; }
+function sumRange(s, a, b){
+  let sum = 0, n = 0, e = 0;
+  for (let dn = a; dn <= b; dn++) { const v = dayVal(s, dn); if (v != null) { sum += v; n++; if (s.est[dn - s.start]) e++; } }
+  return {sum, n, days: b - a + 1, est: e};
+}
+const DOY0 = ymdToDn(2000,1,1);
+function slotCount(level){ return level === 'day' ? 366 : level === 'week' ? 53 : 12; }
+function slotOf(level, dn){
+  const [y, m, d] = dnToYMD(dn);
+  if (level === 'day') return [y, ymdToDn(2000, m, d) - DOY0];
+  if (level === 'week') { const [iy, w] = isoWeek(dn); return [iy, w-1]; }
+  return [y, m-1];
+}
+function slotLabel(level, k, long){
+  if (level === 'day') { const [, m, d] = dnToYMD(DOY0 + k); return `${d} ${MON[m-1]}`; }
+  if (level === 'week') return `${long ? 'Week' : 'wk'} ${k+1}`;
+  return long ? MONTH[k] : MON[k];
+}
+function slotMonth(level, k){
+  if (level === 'day') return dnToYMD(DOY0 + k)[1] - 1;
+  if (level === 'week') return Math.min(11, dnToYMD(ymdToDn(2001,1,1) + k*7 + 3)[1] - 1);
+  return k;
+}
+function expectedDays(level, y, k){
+  if (level === 'day') return 1;
+  if (level === 'week') return 7;
+  return dim(y, k+1);
+}
+function smoothed(s, w){
+  const h = Math.floor(w/2), out = new Array(s.vals.length).fill(null);
+  for (let i = 0; i < s.vals.length; i++) {
+    let sum = 0, n = 0;
+    for (let k = i-h; k <= i+h; k++) { const v = s.vals[k]; if (v != null && k >= 0 && k < s.vals.length) { sum += v; n++; } }
+    if (s.vals[i] != null && n > h) out[i] = sum / n;
+  }
+  return out;
+}
+function aggregate(s, level, smooth){
+  const vals = smooth ? smoothed(s, 7) : s.vals, N = slotCount(level), out = {};
+  for (let i = 0; i < vals.length; i++) {
+    const v = vals[i]; if (v == null) continue;
+    const [y, k] = slotOf(level, s.start + i);
+    const o = out[y] || (out[y] = {sum: new Array(N).fill(null), n: new Array(N).fill(0), est: new Array(N).fill(0)});
+    o.sum[k] = (o.sum[k] || 0) + v; o.n[k]++; if (s.est[i]) o.est[k]++;
+  }
+  for (const y in out) { const o = out[y]; o.partial = o.sum.map((v, k) => v != null && o.n[k] < expectedDays(level, +y, k)); }
+  return out;
+}
+function yearsOf(s){ const a = dnToYMD(s.start)[0], b = dnToYMD(lastDn(s))[0], r = []; for (let y = b; y >= a; y--) r.push(y); return r; }
+
+// --- weer ---
+// WEATHER = {place, lat, lon, start: dn, t: [daggemiddelde °C], fetched}
+let WEATHER = null, NORM_CACHE = {};
+const DD_BASE = 18;
+const DD_WEIGHT = [1.1,1.1,1,0.8,0.8,0.8,0.8,0.8,0.8,1,1.1,1.1]; // gewogen graaddagen (NL-standaard)
+const NORMAL_FROM = 1991, NORMAL_TO = 2020;
+const METRIC = {
+  hdd:  {name: 'Graaddagen', long: 'Gewogen graaddagen (basis 18 °C)', unit: 'graaddagen', sum: true},
+  cdd:  {name: 'Koelgraaddagen', long: 'Koelgraaddagen (basis 18 °C)', unit: 'koelgraaddagen', sum: true},
+  temp: {name: 'Temperatuur', long: 'Gemiddelde temperatuur', unit: '°C', sum: false},
+};
+// Alleen warmte hangt sterk genoeg samen met het weer (r≈0,95 per maand); koeling vooral met gebruik (r≈0,7)
+function canCorrect(key){ return key === 'warmte'; }
+function weatherMetric(key){ return key === 'warmte' ? 'hdd' : key === 'koeling' ? 'cdd' : null; }
+function metricDay(metric, dn){
+  if (!WEATHER) return null;
+  const T = WEATHER.t[dn - WEATHER.start];
+  if (T == null) return null;
+  if (metric === 'hdd') return Math.max(0, DD_BASE - T) * DD_WEIGHT[dnToYMD(dn)[1] - 1];
+  if (metric === 'cdd') return Math.max(0, T - DD_BASE);
+  return T;
+}
+// weer alleen op de dagen waarvoor ook verbruik bekend is (eerlijke vergelijking)
+function clipW(s, metric){
+  return {start: s.start, vals: s.vals.map((v, i) => v == null ? null : metricDay(metric, s.start + i)), est: s.vals.map(() => 0)};
+}
+function fullW(metric){
+  return {start: WEATHER.start, vals: WEATHER.t.map((T, i) => metricDay(metric, WEATHER.start + i)), est: WEATHER.t.map(() => 0)};
+}
+function slotValue(o, k, metric){ if (!o || o.sum[k] == null) return null; return METRIC[metric].sum ? o.sum[k] : o.sum[k] / o.n[k]; }
+// normaal per slot = gemiddelde over 1991–2020 (alleen volledige perioden)
+function normalSlots(metric, level, smooth){
+  const key = `${metric}|${level}|${smooth ? 1 : 0}`;
+  if (NORM_CACHE[key]) return NORM_CACHE[key];
+  const agg = aggregate(fullW(metric), level, smooth), N = slotCount(level), out = new Array(N).fill(null);
+  for (let k = 0; k < N; k++) {
+    let sum = 0, n = 0;
+    for (let y = NORMAL_FROM; y <= NORMAL_TO; y++) { const o = agg[y]; if (o && o.sum[k] != null && o.n[k] === expectedDays(level, y, k)) { sum += slotValue(o, k, metric); n++; } }
+    if (n) out[k] = sum / n;
+  }
+  return NORM_CACHE[key] = out;
+}
+// graaddagen en normale graaddagen over de dagen met verbruik in [a, b]
+function weatherRange(s, metric, a, b){
+  const nd = normalSlots(metric, 'day', false);
+  let dd = 0, norm = 0, n = 0;
+  for (let dn = a; dn <= b; dn++) {
+    if (dayVal(s, dn) == null) continue;
+    const v = metricDay(metric, dn); if (v == null) continue;
+    dd += v; norm += nd[slotOf('day', dn)[1]] || 0; n++;
+  }
+  return {dd, norm, n};
+}
+function parseWeather(json){
+  const d = json && json.daily; if (!d || !Array.isArray(d.time)) throw new Error('onverwacht antwoord van weerdienst');
+  const iso = s => ymdToDn(+s.slice(0, 4), +s.slice(5, 7), +s.slice(8, 10));
+  return {start: iso(d.time[0]), t: d.temperature_2m_mean.slice(), iso};
+}
+// CORE-END
+
+// ================= UI =================
+const LS_DATA = 'prima-energie-data-v1', LS_UI = 'prima-energie-ui-v1', LS_W = 'prima-energie-weer-v1';
+const PLACES = {
+  'De Bilt (KNMI)': [52.10, 5.18], 'Alkmaar': [52.63, 4.75], 'Almere': [52.37, 5.21], 'Amersfoort': [52.16, 5.39],
+  'Amsterdam': [52.37, 4.90], 'Apeldoorn': [52.21, 5.97], 'Arnhem': [51.98, 5.91], 'Breda': [51.59, 4.78],
+  'Den Haag': [52.08, 4.30], 'Den Helder': [52.96, 4.76], "'s-Hertogenbosch": [51.69, 5.30], 'Eindhoven': [51.44, 5.48],
+  'Enschede': [52.22, 6.89], 'Groningen': [53.22, 6.57], 'Haarlem': [52.38, 4.64], 'Leeuwarden': [53.20, 5.80],
+  'Leiden': [52.16, 4.49], 'Maastricht': [50.85, 5.69], 'Nijmegen': [51.84, 5.86], 'Rotterdam': [51.92, 4.48],
+  'Tilburg': [51.56, 5.09], 'Utrecht': [52.09, 5.12], 'Vlissingen': [51.44, 3.57], 'Zwolle': [52.52, 6.08],
+};
+let SERIES = {};
+let UI = {series: null, level: 'month', mode: 'period', smooth: false, mFrom: 0, mTo: 11, years: null, corr: 'orig', place: 'De Bilt (KNMI)'};
+function lsGet(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(_) { return null; } }
+function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(_) { return false; } }
+function saveUI(){ lsSet(LS_UI, {...UI, years: UI.years ? [...UI.years] : null}); }
+
+const nf = {}; function fmt(v, dec){ if (v == null || !isFinite(v)) return '–'; const f = nf[dec] || (nf[dec] = new Intl.NumberFormat('nl-NL', {minimumFractionDigits: dec, maximumFractionDigits: dec})); return f.format(v); }
+function decFor(max){ max = Math.abs(max); return max < 1 ? 3 : max < 10 ? 2 : max < 100 ? 1 : 0; }
+function pct(a, b){ if (a == null || b == null || !b || !isFinite(a) || !isFinite(b)) return null; return (a - b) / b * 100; }
+function fmtPct(p){ if (p == null) return '–'; const s = p > 0 ? '+' : p < 0 ? '−' : '±'; return `${s}${fmt(Math.abs(p), 1)}%`; }
+function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function alpha(hex, a){ const h = hex.replace('#',''); const n = parseInt(h.length === 3 ? h.split('').map(c => c+c).join('') : h, 16); return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`; }
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function curSeries(){ return SERIES[UI.series]; }
+function allYears(){ const s = curSeries(); return s ? yearsOf(s) : []; }
+function yearColor(y){ const ys = allYears(); const i = ys.indexOf(y); return i >= 0 && i < 8 ? css('--s' + (i+1)) : css('--other'); }
+
+function addSeries(list){
+  let n = 0;
+  for (const s of list) { SERIES[s.key] = s; n++; }
+  if (!lsSet(LS_DATA, SERIES)) console.warn('Opslaan in browser niet gelukt; data blijft alleen deze sessie beschikbaar.');
+  if (!UI.series || !SERIES[UI.series]) UI.series = sortedKeys()[0];
+  return n;
+}
+function sortedKeys(){ return Object.keys(SERIES).sort((a,b) => { const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b); return (ia<0?99:ia) - (ib<0?99:ib) || a.localeCompare(b); }); }
+
+async function loadFiles(files){
+  let errs = [];
+  for (const f of files) {
+    try { const txt = await f.text(); const list = extractParams(JSON.parse(txt)); if (!list.length) errs.push(`${f.name}: geen meetwaarden gevonden`); addSeries(list); }
+    catch (e) { errs.push(`${f.name}: ${e.message}`); }
+  }
+  if (errs.length) alert('Niet alles kon worden geladen:\n' + errs.join('\n'));
+  render();
+  ensureWeather();
+}
+
+// ---- weer ophalen ----
+let weatherBusy = false, weatherErr = '';
+function isoDate(dn){ const [y, m, d] = dnToYMD(dn); return `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
+async function fetchWeather(){
+  const p = PLACES[UI.place] || PLACES['De Bilt (KNMI)'];
+  const yesterday = localDn(Date.now()) - 1;
+  const q = `latitude=${p[0]}&longitude=${p[1]}&daily=temperature_2m_mean&timezone=Europe%2FAmsterdam`;
+  weatherBusy = true; weatherErr = ''; renderWeatherStatus();
+  try {
+    const r = await fetch(`https://archive-api.open-meteo.com/v1/archive?${q}&start_date=${NORMAL_FROM}-01-01&end_date=${isoDate(yesterday)}`);
+    if (!r.ok) throw new Error(`weerdienst gaf status ${r.status}`);
+    const w = parseWeather(await r.json());
+    // ontbrekende recente dagen aanvullen uit het recente-weer-archief van de voorspellingsdienst
+    try {
+      const f = parseWeather(await (await fetch(`https://api.open-meteo.com/v1/forecast?${q}&past_days=14&forecast_days=1`)).json());
+      f.t.forEach((T, i) => { const dn = f.start + i, k = dn - w.start; if (dn <= yesterday && T != null && k >= 0 && w.t[k] == null) w.t[k] = T; });
+    } catch(_) {}
+    while (w.t.length && w.t[w.t.length - 1] == null) w.t.pop();
+    WEATHER = {place: UI.place, lat: p[0], lon: p[1], start: w.start, t: w.t, fetched: Date.now()};
+    NORM_CACHE = {};
+    lsSet(LS_W, WEATHER);
+  } catch (e) { weatherErr = e.message || String(e); }
+  weatherBusy = false;
+  render();
+}
+function ensureWeather(){
+  if (weatherBusy || !Object.keys(SERIES).length) return;
+  const stale = !WEATHER || WEATHER.place !== UI.place || Date.now() - WEATHER.fetched > 12*3600e3;
+  if (stale) fetchWeather();
+}
+function renderWeatherStatus(){
+  const el = document.getElementById('weatherStatus'); if (!el) return;
+  if (weatherBusy) el.textContent = 'Weerdata ophalen…';
+  else if (weatherErr) el.textContent = `Weerdata ophalen mislukt: ${weatherErr}${WEATHER ? ' (oude data wordt gebruikt)' : ''}`;
+  else if (WEATHER) el.textContent = `Weer: ${WEATHER.place}, ${fmtDate(WEATHER.start)} t/m ${fmtDate(WEATHER.start + WEATHER.t.length - 1)}`;
+  else el.textContent = 'Nog geen weerdata';
+}
+
+// ---- actualiteit van de data ----
+const STALE_HOURS = 48;
+function renderFreshness(){
+  const el = document.getElementById('freshness');
+  const keys = Object.keys(SERIES);
+  if (!keys.length) { el.classList.add('hidden'); return; }
+  const lastMeas = Math.max(...keys.map(k => lastDn(SERIES[k])));
+  const today = localDn(Date.now());
+  const gen = window.PRIMA_DATA && window.PRIMA_DATA.generated ? new Date(window.PRIMA_DATA.generated) : null;
+  const ageH = gen ? (Date.now() - gen.getTime()) / 3600e3 : null;
+  // verouderd als het ophalen > 48 uur geleden is, of de laatste meting ouder is dan 3 dagen
+  const stale = (ageH != null && ageH > STALE_HOURS) || today - lastMeas > 3;
+  const [, m, d] = dnToYMD(lastMeas);
+  const genTxt = gen ? gen.toLocaleString('nl-NL', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : null;
+  let txt = gen ? `Bijgewerkt <b>${esc(genTxt)}</b> · meting t/m ${d} ${MON[m-1]}` : `Handmatig geladen · meting t/m ${d} ${MON[m-1]}`;
+  if (stale) {
+    const days = gen && ageH > STALE_HOURS ? Math.floor(ageH / 24) : today - lastMeas;
+    txt = `⚠ <b>Verouderd</b> (${days} dagen) · ${txt}`;
+    el.title = gen && ageH > STALE_HOURS
+      ? 'Het automatisch ophalen heeft al even niet gedraaid. Kijk in ophalen.log of draai "python ophalen.py" in de projectmap.'
+      : 'Het portaal levert al enkele dagen geen nieuwe metingen.';
+  } else { txt = `✓ ${txt}`; el.title = ''; }
+  el.innerHTML = txt;
+  el.classList.toggle('stale', stale);
+  el.classList.remove('hidden');
+}
+
+// ---- controls ----
+function setSeg(id, val){ document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === val)); }
+function initControls(){
+  const mf = document.getElementById('mFrom'), mt = document.getElementById('mTo');
+  MONTH.forEach((m, i) => { mf.add(new Option(m, i)); mt.add(new Option(m, i)); });
+  mf.onchange = () => { UI.mFrom = +mf.value; if (UI.mTo < UI.mFrom) UI.mTo = UI.mFrom; saveUI(); render(); };
+  mt.onchange = () => { UI.mTo = +mt.value; if (UI.mFrom > UI.mTo) UI.mFrom = UI.mTo; saveUI(); render(); };
+  for (const [id, key] of [['segLevel','level'], ['segMode','mode'], ['segCorr','corr']])
+    document.getElementById(id).onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; UI[key] = b.dataset.v; saveUI(); render(); };
+  document.getElementById('segSeries').onclick = e => { const b = e.target.closest('button'); if (!b) return; UI.series = b.dataset.v; saveUI(); render(); };
+  document.getElementById('smooth').onchange = e => { UI.smooth = e.target.checked; saveUI(); render(); };
+  document.getElementById('years').onclick = e => { const b = e.target.closest('button'); if (!b) return; const y = +b.dataset.v; UI.years.has(y) ? UI.years.delete(y) : UI.years.add(y); saveUI(); render(); };
+  const pl = document.getElementById('place');
+  Object.keys(PLACES).forEach(n => pl.add(new Option(n, n)));
+  pl.onchange = () => { UI.place = pl.value; saveUI(); fetchWeather(); };
+  document.getElementById('btnWeather').onclick = () => fetchWeather();
+  const fi = document.getElementById('file');
+  document.getElementById('btnLoad').onclick = () => fi.click();
+  fi.onchange = () => { loadFiles([...fi.files]); fi.value = ''; };
+  document.getElementById('btnCsv').onclick = exportCsv;
+  let dragDepth = 0;
+  addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
+  addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+  addEventListener('dragover', e => e.preventDefault());
+  addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging'); if (e.dataTransfer.files.length) loadFiles([...e.dataTransfer.files]); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => render());
+}
+
+// ---- KPI's ----
+function kpiTile(label, s, a, b, note){
+  const [y] = dnToYMD(b), py = y - 1;
+  const cur = sumRange(s, a, b);
+  const pa = sameDayYear(a, dnToYMD(a)[0] - 1), pb = sameDayYear(b, py);
+  const prev = sumRange(s, pa, pb);
+  const prevOk = prev.n >= prev.days * 0.9;
+  const dec = decFor(cur.sum / 10);
+  const p = prevOk ? pct(cur.sum, prev.sum) : null;
+  let wline = '';
+  const metric = weatherMetric(s.key);
+  if (metric && WEATHER && prevOk && !canCorrect(s.key)) {
+    const wc = weatherRange(s, metric, a, b), wp = weatherRange(s, metric, pa, pb);
+    if (wc.dd + wp.dd >= 1) wline = `<br>${METRIC[metric].name}: ${fmt(wc.dd, 0)} vs ${fmt(wp.dd, 0)} (geen weercorrectie voor koeling)`;
+  } else if (metric && WEATHER && prevOk) {
+    const wc = weatherRange(s, metric, a, b), wp = weatherRange(s, metric, pa, pb);
+    const minDD = 0.15 * Math.max(wc.norm, wp.norm, 1);
+    if (wc.dd >= minDD && wp.dd >= minDD) {
+      wline = `<br>${METRIC[metric].name}: ${fmt(wc.dd, 0)} vs ${fmt(wp.dd, 0)} (${fmtPct(pct(wc.dd, wp.dd))})` +
+              `<br>Gecorrigeerd voor weer: <span class="delta">${fmtPct(pct(cur.sum / wc.dd, prev.sum / wp.dd))}</span>`;
+    } else wline = `<br>${METRIC[metric].name}: ${fmt(wc.dd, 0)} vs ${fmt(wp.dd, 0)} – te weinig voor weercorrectie`;
+  }
+  return `<div class="card kpi"><div class="lbl">${esc(label)}</div>
+    <div class="val">${fmt(cur.sum, dec)}<small>${esc(s.unit)}</small></div>
+    <div class="cmp">${prevOk ? `${fmtDate(pa).replace(/ \d{4}$/, '')}–${fmtDate(pb)}: ${fmt(prev.sum, dec)} · <span class="delta">${fmtPct(p)}</span>` : 'Geen volledige vergelijking met vorig jaar'}${wline}${note ? `<br>${note}` : ''}</div></div>`;
+}
+function renderKpis(s){
+  const L = lastDn(s), [Y, M, D] = dnToYMD(L);
+  let lm = M, ly = Y; if (D !== dim(Y, M)) { lm--; if (!lm) { lm = 12; ly--; } }
+  const ma = ymdToDn(ly, lm, 1), mb = ymdToDn(ly, lm, dim(ly, lm));
+  const hist = [];
+  for (let y = ly - 1; y >= dnToYMD(s.start)[0]; y--) { const r = sumRange(s, ymdToDn(y, lm, 1), ymdToDn(y, lm, dim(y, lm))); if (r.n === r.days) hist.push(r.sum); }
+  const cm = sumRange(s, ma, mb).sum, avg = hist.length ? hist.reduce((x, y) => x + y, 0) / hist.length : null;
+  const note = avg != null ? `Gemiddelde ${hist.length} eerdere jaren: ${fmt(avg, decFor(avg/10))} · <span class="delta">${fmtPct(pct(cm, avg))}</span>` : '';
+  document.getElementById('kpis').innerHTML =
+    kpiTile(`Dit jaar t/m ${fmtDate(L)}`, s, ymdToDn(Y, 1, 1), L) +
+    kpiTile(`${MONTH[lm-1][0].toUpperCase() + MONTH[lm-1].slice(1)} ${ly}`, s, ma, mb, note) +
+    kpiTile('Laatste 30 dagen', s, L - 29, L) +
+    kpiTile('Laatste 7 dagen', s, L - 6, L);
+}
+
+// ---- grafieken + tabellen ----
+let chart = null, wchart = null, lastTable = null;
+function axisOpts(max, unit, zero){
+  return {
+    x: {grid: {display: false}, border: {color: css('--border')}, ticks: {color: css('--muted'), maxRotation: 0, autoSkip: true, maxTicksLimit: 13}},
+    y: {beginAtZero: zero, grid: {color: css('--grid')}, border: {display: false}, ticks: {color: css('--muted'), callback: v => fmt(v, decFor(max/5))},
+        title: {display: !!unit, text: unit, color: css('--muted')}}
+  };
+}
+function tooltipOpts(extra){
+  return {backgroundColor: css('--surface'), titleColor: css('--text'), bodyColor: css('--text2'), footerColor: css('--text'),
+    borderColor: css('--border'), borderWidth: 1, padding: 10, boxPadding: 4, usePointStyle: true, callbacks: extra};
+}
+function legendOpts(){ return {position: 'top', align: 'start', labels: {color: css('--text2'), usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 10, boxHeight: 10, padding: 14}}; }
+
+function render(){
+  renderWeatherStatus();
+  const has = Object.keys(SERIES).length > 0;
+  document.getElementById('empty').classList.toggle('hidden', has);
+  document.getElementById('app').classList.toggle('hidden', !has);
+  if (!has) { if (chart) { chart.destroy(); chart = null; } if (wchart) { wchart.destroy(); wchart = null; } return; }
+  if (!SERIES[UI.series]) UI.series = sortedKeys()[0];
+  const s = curSeries();
+  const ys = allYears();
+  if (!UI.years) UI.years = new Set(ys.slice(0, 3));
+  const metric = weatherMetric(s.key);
+  const hasW = !!(metric && WEATHER);
+  const wOK = hasW && canCorrect(s.key);
+  const corr = wOK ? UI.corr : 'orig';
+
+  document.getElementById('segSeries').innerHTML = sortedKeys().map(k => `<button data-v="${esc(k)}">${esc(SERIES[k].name)}</button>`).join('');
+  setSeg('segSeries', UI.series); setSeg('segLevel', UI.level); setSeg('segMode', UI.mode); setSeg('segCorr', corr);
+  document.querySelectorAll('#segCorr button').forEach(b => { b.disabled = b.dataset.v !== 'orig' && !wOK; b.title = b.disabled ? (!metric ? 'Weercorrectie is alleen zinvol voor warmte' : !canCorrect(s.key) ? 'Koeling hangt in deze data maar zwak samen met het weer (vooral met gebruik); omrekenen zou misleidend zijn' : 'Nog geen weerdata') : b.title; });
+  document.getElementById('place').value = UI.place;
+  document.getElementById('mFrom').value = UI.mFrom; document.getElementById('mTo').value = UI.mTo;
+  document.getElementById('smooth').checked = UI.smooth;
+  document.getElementById('smoothCtl').classList.toggle('hidden', UI.level !== 'day');
+  document.getElementById('years').innerHTML = ys.map(y => `<button class="chip" data-v="${y}" aria-pressed="${UI.years.has(y)}" style="--c:${yearColor(y)}"><span class="sw"></span>${y}</button>`).join('');
+  document.getElementById('dataRange').textContent = `Data van ${fmtDate(s.start)} t/m ${fmtDate(lastDn(s))} · ${s.est.reduce((a, b) => a + b, 0)} geschatte dagen`;
+  renderFreshness();
+  document.getElementById('seriesList').textContent = (window.PRIMA_DATA && window.PRIMA_DATA.generated ? `Automatisch opgehaald op ${new Date(window.PRIMA_DATA.generated).toLocaleString('nl-NL', {dateStyle: 'long', timeStyle: 'short'})} · ` : '') + 'Geladen: ' + sortedKeys().map(k => `${SERIES[k].name} (${SERIES[k].title}, ${fmtDate(lastDn(SERIES[k]))})`).join(' · ');
+
+  renderKpis(s);
+
+  const level = UI.level, cum = UI.mode === 'cum', smooth = UI.smooth && level === 'day' && !cum;
+  const agg = aggregate(s, level, smooth);
+  const N = slotCount(level);
+  const slots = []; for (let k = 0; k < N; k++) { const m = slotMonth(level, k); if (m >= UI.mFrom && m <= UI.mTo) slots.push(k); }
+  const sel = ys.filter(y => UI.years.has(y));
+
+  let aggW = null, norm = null, thr = 0;
+  if (hasW) {
+    aggW = aggregate(clipW(s, metric), level, smooth);
+    norm = normalSlots(metric, level, smooth);
+    thr = 0.05 * Math.max(0, ...norm.filter(v => v != null));
+  }
+  const series = sel.map(y => {
+    const o = agg[y], ow = aggW && aggW[y];
+    const nc = [];
+    let vals = slots.map(k => {
+      const u = o ? o.sum[k] : null;
+      if (u == null || corr === 'orig') { nc.push(false); return u; }
+      const dd = ow ? ow.sum[k] : null;
+      if (dd == null || dd < thr) { nc.push(corr === 'norm'); return corr === 'per' ? null : u; }
+      nc.push(false);
+      return corr === 'per' ? u / dd : u * norm[k] / dd;
+    });
+    const part = slots.map(k => o ? !!o.partial[k] : false);
+    const est = slots.map(k => o ? o.est[k] > 0 : false);
+    if (cum) { let run = 0; vals = vals.map(v => v == null ? null : (run += v)); }
+    return {y, vals, part, est, nc};
+  });
+  let max = 0; series.forEach(r => r.vals.forEach(v => { if (v != null && v > max) max = v; }));
+  const dec = decFor(max);
+  const tiny = v => v == null || Math.abs(v) < 0.02 * max; // verwaarloosbaar t.o.v. de grootste waarde
+  const unit = corr === 'per' ? `${s.unit} per ${metric === 'cdd' ? 'koelgraaddag' : 'graaddag'}` : s.unit;
+  const corrLabel = corr === 'per' ? ' · per graaddag' : corr === 'norm' ? ' · omgerekend naar normaal weerjaar' : '';
+
+  // hoofdgrafiek
+  const isBar = level === 'month' && !cum;
+  const surface = css('--surface');
+  const datasets = series.map(r => {
+    const c = yearColor(r.y);
+    const base = {label: String(r.y), data: r.vals, _part: r.part, _est: r.est, _nc: r.nc, borderColor: c, backgroundColor: c};
+    if (isBar) return {...base, backgroundColor: r.vals.map((v, i) => r.part[i] ? alpha(c, .4) : c), borderRadius: 4, borderSkipped: 'start', categoryPercentage: .82, barPercentage: .92};
+    return {...base, borderWidth: 2, pointRadius: level === 'month' ? 3 : 0, pointHoverRadius: 5, pointHoverBorderColor: surface, pointHoverBorderWidth: 2, tension: .2, spanGaps: level === 'day', // overbrugt 29 feb
+      segment: {borderDash: ctx => (r.part[ctx.p0DataIndex] || r.part[ctx.p1DataIndex]) ? [5, 4] : undefined}};
+  });
+  if (chart) chart.destroy();
+  if (typeof Chart === 'undefined') { document.querySelector('.chart-box').innerHTML = '<p class="note">Grafiekbibliotheek kon niet laden (geen internet?). De tabellen hieronder werken wel.</p>'; }
+  else chart = new Chart(document.getElementById('chart'), {
+    type: isBar ? 'bar' : 'line',
+    data: {labels: slots.map(k => slotLabel(level, k)), datasets},
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: {mode: 'index', intersect: false},
+      plugins: {
+        legend: legendOpts(),
+        tooltip: tooltipOpts({
+          title: items => items.length ? slotLabel(level, slots[items[0].dataIndex], true) + (cum ? ' (cumulatief)' : '') + corrLabel : '',
+          label: it => { const d = it.dataset, i = it.dataIndex; return `${d.label}: ${fmt(it.raw, dec)} ${unit}${d._part[i] ? ' (onvolledig)' : d._nc[i] ? ' (niet gecorrigeerd)' : d._est[i] ? ' (deels geschat)' : ''}`; },
+          footer: items => { const v = items.filter(i => i.raw != null); if (v.length < 2) return ''; return `${v[0].dataset.label} t.o.v. ${v[1].dataset.label}: ${fmtPct(pct(v[0].raw, v[1].raw))}`; }
+        })
+      },
+      scales: axisOpts(max, unit, true)
+    }
+  });
+
+  renderWeatherChart(s, level, slots, sel, cum, smooth);
+
+  // tabel per periode
+  const lvlName = {day: 'dag', week: 'week', month: 'maand'}[level];
+  document.getElementById('tblTitle').textContent = `Per ${lvlName}${cum ? ' (cumulatief)' : ''}${smooth ? ' (7-daags gemiddelde)' : ''}${corrLabel} · ${unit}`;
+  const showDelta = series.length >= 2;
+  const showW = hasW && corr === 'orig';
+  const wvals = showW ? series.map(r => slots.map(k => aggW[r.y] ? aggW[r.y].sum[k] : null)) : null;
+  let h = `<thead><tr><th>${level === 'day' ? 'Dag' : level === 'week' ? 'Week' : 'Maand'}</th>${series.map(r => `<th>${r.y}</th>`).join('')}${showDelta ? `<th>${series[0].y} t.o.v. ${series[1].y}</th>` : ''}`;
+  if (showW) h += series.map(r => `<th>${METRIC[metric].name} ${r.y}</th>`).join('') + `<th>Normaal</th>` + (showDelta && wOK ? `<th>Gecorrigeerd ${series[0].y} t.o.v. ${series[1].y}</th>` : '');
+  h += '</tr></thead><tbody>';
+  const csv = [[lvlName, ...series.map(r => r.y), ...(showW ? [...series.map(r => `${METRIC[metric].name} ${r.y}`), 'Normaal'] : [])].join(';')];
+  const c6 = v => v == null ? '' : String(+v.toFixed(6)).replace('.', ',');
+  slots.forEach((k, i) => {
+    h += `<tr><td>${slotLabel(level, k, true)}</td>` + series.map(r => `<td class="${r.part[i] ? 'part' : ''}">${fmt(r.vals[i], dec)}${r.vals[i] == null ? '' : r.part[i] ? '†' : r.nc[i] ? '°' : r.est[i] ? '*' : ''}</td>`).join('');
+    const skipD = showDelta && (series[0].part[i] || series[1].part[i] || (tiny(series[0].vals[i]) && tiny(series[1].vals[i])));
+    if (showDelta) h += `<td>${fmtPct(skipD ? null : pct(series[0].vals[i], series[1].vals[i]))}</td>`;
+    let row = [slotLabel(level, k, true), ...series.map(r => c6(r.vals[i]))];
+    if (showW) {
+      h += wvals.map(w => `<td>${fmt(w[i], 0)}</td>`).join('') + `<td>${fmt(norm[k], 0)}</td>`;
+      if (showDelta && wOK) {
+        const [a, b] = [0, 1].map(j => series[j].part[i] || !wvals[j][i] || wvals[j][i] < thr || cum ? null : series[j].vals[i] / wvals[j][i]);
+        h += `<td>${fmtPct(skipD ? null : pct(a, b))}</td>`;
+      }
+      row.push(...wvals.map(w => c6(w[i])), c6(norm[k]));
+    }
+    h += '</tr>';
+    csv.push(row.join(';'));
+  });
+  if (!cum && level !== 'day' && corr !== 'per') {
+    h += `<tr><td><b>Totaal selectie</b></td>` + series.map(r => `<td><b>${fmt(r.vals.reduce((a, v) => a + (v || 0), 0), dec)}</b></td>`).join('') + (showDelta ? '<td></td>' : '');
+    if (showW) h += wvals.map(w => `<td><b>${fmt(w.reduce((a, v) => a + (v || 0), 0), 0)}</b></td>`).join('') + `<td><b>${fmt(slots.reduce((a, k) => a + (norm[k] || 0), 0), 0)}</b></td>` + (showDelta && wOK ? '<td></td>' : '');
+    h += '</tr>';
+  }
+  document.getElementById('tblPeriod').innerHTML = h + '</tbody>';
+  lastTable = {csv: csv.join('\n'), name: `${s.key}_${level}${cum ? '_cumulatief' : ''}${corr !== 'orig' ? '_' + corr : ''}.csv`};
+
+  renderYearTable(s, ys, metric, wOK);
+}
+
+function renderWeatherChart(s, level, slots, sel, cum, smooth){
+  const metric = weatherMetric(s.key) || 'temp', M = METRIC[metric];
+  document.getElementById('wTitle').textContent = `Weer · ${M.long}`;
+  document.getElementById('wNote').textContent = metric === 'temp' ? 'Voor dit onderdeel wordt niet voor het weer gecorrigeerd; de temperatuur staat er ter informatie bij.'
+    : metric === 'cdd' ? 'Meer koelgraaddagen = warmer. Ter informatie: koeling hangt in deze data vooral af van gebruik, daarom geen correctie.'
+    : 'Meer graaddagen = kouder = meer warmtevraag. Geteld over dezelfde dagen als het verbruik.';
+  if (wchart) { wchart.destroy(); wchart = null; }
+  const box = document.getElementById('wchart');
+  if (!WEATHER || typeof Chart === 'undefined') { box.getContext('2d').clearRect(0, 0, box.width, box.height); return; }
+  const agg = aggregate(clipW(s, metric), level, smooth);
+  const nrm = normalSlots(metric, level, smooth);
+  const useCum = cum && M.sum;
+  const run = arr => { let r = 0; return arr.map(v => v == null ? null : (r += v)); };
+  const sets = sel.map(y => { const v = slots.map(k => slotValue(agg[y], k, metric)); const part = slots.map(k => !!(agg[y] && agg[y].partial[k])); return {y, part, v: useCum ? run(v) : v}; });
+  const nv = useCum ? run(slots.map(k => nrm[k])) : slots.map(k => nrm[k]);
+  let max = 0; [...sets.map(x => x.v), nv].forEach(a => a.forEach(v => { if (v != null && Math.abs(v) > max) max = Math.abs(v); }));
+  const isBar = level === 'month' && !useCum && M.sum;
+  const surface = css('--surface'), muted = css('--muted');
+  const datasets = sets.map(x => { const c = yearColor(x.y);
+    return isBar ? {label: String(x.y), data: x.v, backgroundColor: x.v.map((v, i) => x.part[i] ? alpha(c, .4) : c), borderRadius: 4, borderSkipped: 'start', categoryPercentage: .82, barPercentage: .92, order: 2}
+                 : {label: String(x.y), data: x.v, borderColor: c, backgroundColor: c, borderWidth: 2, pointRadius: level === 'month' ? 3 : 0, pointHoverRadius: 5, pointHoverBorderColor: surface, pointHoverBorderWidth: 2, tension: .2, spanGaps: level === 'day', order: 2,
+                    segment: {borderDash: ctx => (x.part[ctx.p0DataIndex] || x.part[ctx.p1DataIndex]) ? [5, 4] : undefined}}; });
+  datasets.push({type: 'line', label: `Normaal ${NORMAL_FROM}–${NORMAL_TO}`, data: nv, borderColor: muted, backgroundColor: muted, borderWidth: 2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 4, tension: .2, spanGaps: true, order: 1});
+  const dec = metric === 'temp' ? 1 : decFor(max);
+  wchart = new Chart(box, {
+    type: isBar ? 'bar' : 'line',
+    data: {labels: slots.map(k => slotLabel(level, k)), datasets},
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: {mode: 'index', intersect: false},
+      plugins: {legend: legendOpts(), tooltip: tooltipOpts({
+        title: items => items.length ? slotLabel(level, slots[items[0].dataIndex], true) + (useCum ? ' (cumulatief)' : '') : '',
+        label: it => `${it.dataset.label}: ${fmt(it.raw, dec)} ${M.unit}`,
+        footer: items => { const v = items.filter(i => i.raw != null && !/^Normaal/.test(i.dataset.label)); const n = items.find(i => /^Normaal/.test(i.dataset.label)); if (!v.length || !n || metric === 'temp') return ''; return `${v[0].dataset.label} t.o.v. normaal: ${fmtPct(pct(v[0].raw, n.raw))}`; }
+      })},
+      scales: axisOpts(max, M.unit, metric !== 'temp')
+    }
+  });
+}
+
+function renderYearTable(s, ys, metric, wOK){
+  const L = lastDn(s), [, LM, LD] = dnToYMD(L), unit = s.unit;
+  const rows = ys.map(y => {
+    const a = Math.max(s.start, ymdToDn(y, 1, 1)), b = Math.min(L, ymdToDn(y, 12, 31));
+    const ya = ymdToDn(y, 1, 1), yb = ymdToDn(y, LM, Math.min(LD, dim(y, LM)));
+    const r = {y, tot: sumRange(s, a, b), full: ymdToDn(y, 12, 31) - ymdToDn(y, 1, 1) + 1, ytd: sumRange(s, ya, yb)};
+    if (wOK) { r.w = weatherRange(s, metric, a, b); r.wy = weatherRange(s, metric, ya, yb); }
+    return r;
+  });
+  const ydec = decFor(Math.max(...rows.map(r => r.tot.sum)) / 10);
+  const M = wOK ? METRIC[metric] : null;
+  let t = `<thead><tr><th>Jaar</th><th>Totaal (${esc(unit)})</th><th>Dagen met data</th><th>Geschat</th>`;
+  if (wOK) t += `<th>${M.name}</th><th>Normaal</th><th>Normaal weerjaar (${esc(unit)})</th>`;
+  t += `<th>1 jan t/m ${LD} ${MON[LM-1]}</th><th>t.o.v. vorig jaar</th>${wOK ? '<th>Gecorrigeerd t.o.v. vorig jaar</th>' : ''}</tr></thead><tbody>`;
+  rows.forEach((r, i) => {
+    const prev = rows[i+1];
+    const ok = r.ytd.n >= r.ytd.days * .9, pok = prev && prev.ytd.n >= prev.ytd.days * .9;
+    const incomplete = r.tot.n < r.full;
+    t += `<tr><td><span class="chip" style="--c:${yearColor(r.y)};padding:0;border:0;background:none;cursor:default" aria-pressed="true"><span class="sw"></span>${r.y}</span></td>
+      <td class="${incomplete ? 'part' : ''}">${fmt(r.tot.sum, ydec)}${incomplete ? '†' : ''}</td>
+      <td>${r.tot.n} / ${r.full}</td><td>${r.tot.est || ''}</td>`;
+    if (wOK) {
+      const okW = r.w.dd > 0.15 * r.w.norm && r.w.n > 0;
+      t += `<td>${fmt(r.w.dd, 0)}</td><td>${fmt(r.w.norm, 0)}</td><td class="${incomplete ? 'part' : ''}">${okW ? fmt(r.tot.sum * r.w.norm / r.w.dd, ydec) + (incomplete ? '†' : '') : '–'}</td>`;
+    }
+    t += `<td class="${ok ? '' : 'part'}">${ok ? fmt(r.ytd.sum, ydec) : '–'}</td><td>${ok && pok ? fmtPct(pct(r.ytd.sum, prev.ytd.sum)) : '–'}</td>`;
+    if (wOK) t += `<td>${ok && pok && r.wy.dd && prev.wy.dd ? fmtPct(pct(r.ytd.sum / r.wy.dd, prev.ytd.sum / prev.wy.dd)) : '–'}</td>`;
+    t += '</tr>';
+  });
+  document.getElementById('tblYears').innerHTML = t + '</tbody>';
+}
+
+function exportCsv(){
+  if (!lastTable) return;
+  const blob = new Blob(['﻿' + lastTable.csv], {type: 'text/csv;charset=utf-8'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = lastTable.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---- versleutelde data (online versie) ----
+const LS_PW = 'prima-energie-pw-v1';
+const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function decryptData(enc, pw){
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt: b64bytes(enc.salt), iterations: enc.iter},
+    base, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
+  let buf;
+  try { buf = await crypto.subtle.decrypt({name: 'AES-GCM', iv: b64bytes(enc.iv)}, key, b64bytes(enc.ct)); }
+  catch (_) { throw new Error('wrong'); }
+  if (enc.z) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+function unlock(){
+  return new Promise(resolve => {
+    const form = document.getElementById('lock'), inp = document.getElementById('lockPw'), err = document.getElementById('lockErr');
+    const btn = document.getElementById('lockBtn');
+    const tryPw = async (pw, remember) => {
+      try {
+        window.PRIMA_DATA = await decryptData(window.PRIMA_ENC, pw);
+        try { remember ? localStorage.setItem(LS_PW, pw) : localStorage.removeItem(LS_PW); } catch (_) {}
+        form.classList.add('hidden'); resolve(); return true;
+      } catch (e) {
+        if (e.message !== 'wrong') err.textContent = 'Ontsleutelen lukt niet in deze browser: ' + e.message;
+        return false;
+      }
+    };
+    form.addEventListener('submit', async ev => {
+      ev.preventDefault(); err.textContent = ''; btn.disabled = true;
+      if (!await tryPw(inp.value, document.getElementById('lockRemember').checked) && !err.textContent) {
+        err.textContent = 'Onjuist wachtwoord.'; inp.select();
+      }
+      btn.disabled = false;
+    });
+    (async () => {
+      let saved = null; try { saved = localStorage.getItem(LS_PW); } catch (_) {}
+      if (saved && await tryPw(saved, true)) return;
+      if (saved) { try { localStorage.removeItem(LS_PW); } catch (_) {} err.textContent = 'Het wachtwoord is gewijzigd; vul het nieuwe in.'; }
+      document.getElementById('empty').classList.add('hidden');
+      form.classList.remove('hidden'); inp.focus();
+    })();
+  });
+}
+
+// ---- start ----
+(async function boot(){
+  if (!window.PRIMA_DATA && window.PRIMA_ENC) { document.getElementById('empty').classList.add('hidden'); await unlock(); }
+  init();
+})();
+function init(){
+  const d = lsGet(LS_DATA); if (d && typeof d === 'object') SERIES = d;
+  if (window.PRIMA_DATA) { try { addSeries(extractParams(window.PRIMA_DATA)); } catch (e) { console.warn('data.js kon niet worden gelezen', e); } }
+  const u = lsGet(LS_UI); if (u) { UI = {...UI, ...u, years: u.years ? new Set(u.years) : null}; }
+  if (!PLACES[UI.place]) UI.place = 'De Bilt (KNMI)';
+  const w = lsGet(LS_W); if (w && Array.isArray(w.t)) WEATHER = w;
+  initControls();
+  render();
+  ensureWeather();
+}
+</script>
+</body>
+</html>
