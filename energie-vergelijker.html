@@ -92,6 +92,14 @@ body.dragging .drop{display:flex}
 .legend-note{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
 .legend-note span{display:inline-flex;align-items:center;gap:6px}
 .dash{display:inline-block;width:22px;border-top:2px dashed var(--muted)}
+.hdr-right{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end}
+.kpis.compact{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.kpis.compact .val{font-size:22px}
+.daynav{display:flex;align-items:center;gap:8px}
+.daynav .day{min-width:190px;text-align:center;font-weight:600}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.sw-key{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px}
+details.tbl summary{cursor:pointer;font-size:14px;color:var(--text2);margin:14px 0 8px}
 .lock{max-width:380px;margin:40px auto;text-align:center}
 .lock input[type=password]{font:inherit;font-size:16px;width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);margin:12px 0 8px}
 .lock .err{color:#d03b3b;font-size:14px;min-height:1.4em;margin:4px 0}
@@ -105,7 +113,11 @@ body.dragging .drop{display:flex}
       <h1>Energieverbruik vergelijken</h1>
       <p class="sub">Data uit het Prima Energie-portaal</p>
     </div>
-    <div id="freshness" class="fresh hidden" role="status"></div>
+    <div class="hdr-right">
+      <div id="freshness" class="fresh hidden" role="status"></div>
+      <div class="seg hidden" id="segView" role="group" aria-label="Weergave">
+        <button data-v="overview">Overzicht</button><button data-v="hours">Per uur</button></div>
+    </div>
   </header>
 
   <form id="lock" class="card lock hidden" autocomplete="on">
@@ -132,6 +144,34 @@ body.dragging .drop{display:flex}
     </ol>
     <p class="note">De verbruiksdata blijft in deze browser. Voor de weervergelijking haalt de pagina temperaturen op bij Open-Meteo voor de gekozen plaats (alleen de coördinaten van die plaats worden verstuurd).</p>
   </div>
+
+  <section id="hours" class="hidden" aria-label="Stroomprijzen per uur">
+    <div class="controls">
+      <div class="ctl"><label class="cap">Dag</label><div class="daynav">
+        <button class="btn" id="hPrev" aria-label="Vorige dag">◀</button>
+        <span class="day" id="hDate"></span>
+        <button class="btn" id="hNext" aria-label="Volgende dag">▶</button>
+        <button class="btn small" id="hToday">Vandaag</button></div></div>
+      <div class="ctl"><label class="cap">Goedkoopste blok</label>
+        <select id="hBlock" aria-label="Lengte van het goedkoopste blok">
+          <option value="1">1 uur</option><option value="2">2 uur</option><option value="3">3 uur</option>
+          <option value="4">4 uur</option><option value="6">6 uur</option></select></div>
+    </div>
+    <p class="note" id="hStatus" role="status"></p>
+    <div class="kpis compact" id="hKpis"></div>
+    <div class="card">
+      <div class="chart-box"><canvas id="hchart" aria-label="Stroomprijs per uur" role="img"></canvas></div>
+      <div class="legend-note">
+        <span><i class="sw-key" id="keyBlock"></i> goedkoopste blok</span>
+        <span><i class="sw-key" id="keyRest"></i> overige uren</span>
+        <span><i class="dash"></i> daggemiddelde</span>
+        <span>omlijnd: huidig uur</span>
+      </div>
+    </div>
+    <details class="tbl"><summary>Prijzen per uur als tabel</summary>
+      <div class="tbl-wrap"><table id="tblHours"></table></div></details>
+    <p class="note">Kale marktprijs (EPEX day-ahead, via EnergyZero) inclusief 21% btw. Energiebelasting en de opslag van je leverancier komen hier nog bij. De prijzen voor morgen worden rond 13:00 bekend.</p>
+  </section>
 
   <main id="app" class="hidden">
     <div class="controls">
@@ -427,7 +467,7 @@ const PLACES = {
   'Tilburg': [51.56, 5.09], 'Utrecht': [52.09, 5.12], 'Vlissingen': [51.44, 3.57], 'Zwolle': [52.52, 6.08],
 };
 let SERIES = {};
-let UI = {series: null, level: 'month', mode: 'period', smooth: false, mFrom: 0, mTo: 11, years: null, corr: 'orig', place: 'De Bilt (KNMI)'};
+let UI = {series: null, level: 'month', mode: 'period', smooth: false, mFrom: 0, mTo: 11, years: null, corr: 'orig', place: 'De Bilt (KNMI)', view: 'overview', hBlock: 3};
 function lsGet(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(_) { return null; } }
 function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(_) { return false; } }
 function saveUI(){ lsSet(LS_UI, {...UI, years: UI.years ? [...UI.years] : null}); }
@@ -549,6 +589,16 @@ function initControls(){
   document.getElementById('btnLoad').onclick = () => fi.click();
   fi.onchange = () => { loadFiles([...fi.files]); fi.value = ''; };
   document.getElementById('btnCsv').onclick = exportCsv;
+  document.getElementById('segView').onclick = e => { const b = e.target.closest('button'); if (!b) return; UI.view = b.dataset.v; saveUI(); render(); if (UI.view === 'overview') ensureWeather(); };
+  document.getElementById('segView').classList.remove('hidden');
+  const today = () => localDn(Date.now());
+  document.getElementById('hPrev').onclick = () => { HDAY--; render(); };
+  document.getElementById('hNext').onclick = () => { if (HDAY < today() + 1) { HDAY++; render(); } };
+  document.getElementById('hToday').onclick = () => { HDAY = today(); render(); };
+  const hb = document.getElementById('hBlock'); hb.value = UI.hBlock;
+  hb.onchange = () => { UI.hBlock = +hb.value; saveUI(); render(); };
+  setInterval(hoursTick, 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) hoursTick(true); });
   let dragDepth = 0;
   addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
   addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
@@ -614,6 +664,14 @@ function tooltipOpts(extra){
 function legendOpts(){ return {position: 'top', align: 'start', labels: {color: css('--text2'), usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 10, boxHeight: 10, padding: 14}}; }
 
 function render(){
+  const hv = UI.view === 'hours';
+  setSeg('segView', hv ? 'hours' : 'overview');
+  document.getElementById('hours').classList.toggle('hidden', !hv);
+  if (hv) {
+    for (const id of ['empty', 'app', 'freshness']) document.getElementById(id).classList.add('hidden');
+    renderHours(); return;
+  }
+  if (hchart) { hchart.destroy(); hchart = null; }
   renderWeatherStatus();
   const has = Object.keys(SERIES).length > 0;
   document.getElementById('empty').classList.toggle('hidden', has);
@@ -825,6 +883,146 @@ function exportCsv(){
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// ---- uurprijzen (EnergyZero, day-ahead) ----
+const LS_P = 'prima-energie-prijzen-v1', BTW = 1.21, HOUR = 3600e3;
+let PRICES = lsGet(LS_P) || {};      // dn -> [[ms, €/kWh excl. btw], ...]; alleen volledige dagen (die veranderen niet meer)
+const PRICE_TMP = {}, PRICE_BUSY = {}; // onvolledige dagen (morgen vóór 13:00) en lopende verzoeken
+let HDAY = null, hchart = null, priceErr = '', lastToday = null, lastHour = null;
+const hourFmt = new Intl.DateTimeFormat('nl-NL', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam'});
+const hhmm = t => hourFmt.format(t);
+const span = t => `${hhmm(t)}–${hhmm(t + HOUR)}`;
+const WEEKDAY = ['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'];
+function hoursInDay(dn){ return Math.round((midnightUTC(dn + 1) - midnightUTC(dn)) / HOUR); }
+function pricesFor(dn){ return PRICES[dn] || (PRICE_TMP[dn] && PRICE_TMP[dn].rows) || null; }
+
+async function fetchPrices(dn){
+  if (PRICES[dn] || PRICE_BUSY[dn]) return;
+  const tmp = PRICE_TMP[dn];
+  if (tmp && Date.now() - tmp.fetched < 15 * 60e3) return;
+  PRICE_BUSY[dn] = true;
+  try {
+    const from = new Date(midnightUTC(dn)).toISOString(), till = new Date(midnightUTC(dn + 1) - 1).toISOString();
+    const r = await fetch(`https://api.energyzero.nl/v1/energyprices?fromDate=${from}&tillDate=${till}&interval=4&usageType=1&inclBtw=false`);
+    if (!r.ok) throw new Error(`prijsdienst gaf status ${r.status}`);
+    const rows = ((await r.json()).Prices || []).map(x => [Date.parse(x.readingDate), +x.price])
+      .filter(x => isFinite(x[0]) && isFinite(x[1])).sort((a, b) => a[0] - b[0]);
+    priceErr = '';
+    if (rows.length >= hoursInDay(dn)) {
+      PRICES[dn] = rows;
+      const keep = Object.keys(PRICES).map(Number).sort((a, b) => b - a).slice(0, 120); // laatste 120 dagen bewaren
+      PRICES = Object.fromEntries(keep.map(k => [k, PRICES[k]]));
+      lsSet(LS_P, PRICES);
+    } else PRICE_TMP[dn] = {rows, fetched: Date.now()};
+  } catch (e) {
+    priceErr = `Prijzen ophalen mislukt: ${e.message || e}`;
+    if (!PRICE_TMP[dn]) PRICE_TMP[dn] = {rows: [], fetched: Date.now() - 10 * 60e3}; // over 5 minuten opnieuw
+  }
+  delete PRICE_BUSY[dn];
+  if (UI.view === 'hours' && HDAY === dn) render();
+}
+
+function hoursTick(resumed){
+  const t = localDn(Date.now()), h = Math.floor(Date.now() / HOUR);
+  if (lastToday != null && t !== lastToday && HDAY === lastToday) HDAY = t; // dag voorbij: meeschuiven
+  const changed = h !== lastHour || t !== lastToday;
+  lastToday = t; lastHour = h;
+  if (UI.view !== 'hours') return;
+  const rows = HDAY != null ? pricesFor(HDAY) : null;
+  if (resumed || changed || !rows || !rows.length) render();
+}
+
+function cheapestBlock(rows, from, len){
+  let best = null;
+  for (let i = from; i + len <= rows.length; i++) {
+    let sum = 0; for (let k = i; k < i + len; k++) sum += rows[k][1];
+    if (!best || sum < best.sum) best = {i, sum};
+  }
+  return best && {i: best.i, len, avg: best.sum / len};
+}
+
+function hourTile(label, val, sub){
+  return `<div class="card kpi"><div class="lbl">${esc(label)}</div>
+    <div class="val">${fmt(val, 1)}<small>ct/kWh</small></div><div class="cmp">${sub}</div></div>`;
+}
+
+function renderHours(){
+  const now = Date.now(), today = localDn(now);
+  if (lastToday == null) { lastToday = today; lastHour = Math.floor(now / HOUR); }
+  if (HDAY == null) HDAY = today;
+  const dn = HDAY, [y, m, d] = dnToYMD(dn);
+  const rel = dn === today ? 'Vandaag' : dn === today + 1 ? 'Morgen' : dn === today - 1 ? 'Gisteren' : WEEKDAY[new Date(dn * DAY).getUTCDay()];
+  document.getElementById('hDate').textContent = `${rel[0].toUpperCase() + rel.slice(1)} ${d} ${MONTH[m-1]}${y !== dnToYMD(today)[0] ? ' ' + y : ''}`;
+  document.getElementById('hNext').disabled = dn >= today + 1;
+  document.getElementById('hToday').disabled = dn === today;
+  document.getElementById('hBlock').value = UI.hBlock;
+
+  const rows = pricesFor(dn);
+  fetchPrices(dn);
+  const st = document.getElementById('hStatus');
+  const clear = () => {
+    document.getElementById('hKpis').innerHTML = ''; document.getElementById('tblHours').innerHTML = '';
+    if (hchart) { hchart.destroy(); hchart = null; }
+  };
+  if (!rows || !rows.length) {
+    st.textContent = !rows ? (priceErr || 'Prijzen ophalen…')
+      : dn > today ? 'De prijzen voor morgen worden rond 13:00 bekend.' : (priceErr || 'Voor deze dag zijn geen prijzen beschikbaar.');
+    clear(); return;
+  }
+  st.textContent = priceErr;
+
+  const ct = rows.map(r => r[1] * BTW * 100); // cent per kWh incl. btw
+  const avg = ct.reduce((a, b) => a + b, 0) / ct.length;
+  let lo = 0, hi = 0; ct.forEach((v, i) => { if (v < ct[lo]) lo = i; if (v > ct[hi]) hi = i; });
+  const cur = dn === today ? rows.findIndex(r => now >= r[0] && now < r[0] + HOUR) : -1;
+  const from = dn === today ? Math.max(cur, 0) : 0;
+  const block = cheapestBlock(rows, from, Math.min(UI.hBlock, rows.length));
+  const vsAvg = v => { const p = pct(v, avg); return p == null ? '' : `${fmtPct(p)} t.o.v. gemiddelde`; };
+
+  let tiles = '';
+  if (cur >= 0) tiles += hourTile(`Nu (${span(rows[cur][0])})`, ct[cur], vsAvg(ct[cur]));
+  tiles += hourTile('Daggemiddelde', avg, `${ct.length} uur`);
+  tiles += hourTile('Laagste', ct[lo], span(rows[lo][0]));
+  tiles += hourTile('Hoogste', ct[hi], span(rows[hi][0]));
+  if (block) tiles += hourTile(`Goedkoopste ${block.len} uur${dn === today ? ' vanaf nu' : ''}`, block.avg * BTW * 100,
+    `${hhmm(rows[block.i][0])}–${hhmm(rows[block.i + block.len - 1][0] + HOUR)}`);
+  else tiles += `<div class="card kpi"><div class="lbl">Goedkoopste ${UI.hBlock} uur</div><div class="cmp">Vandaag zijn er geen ${UI.hBlock} uur meer over. Kijk bij morgen.</div></div>`;
+  document.getElementById('hKpis').innerHTML = tiles;
+
+  // grafiek
+  const accent = css('--accent');
+  const inBlock = i => block && i >= block.i && i < block.i + block.len;
+  const colRest = alpha(accent, .45), colPast = alpha(accent, .2);
+  document.getElementById('keyBlock').style.background = accent;
+  document.getElementById('keyRest').style.background = colRest;
+  const max = Math.max(...ct.map(Math.abs));
+  if (hchart) hchart.destroy();
+  if (typeof Chart === 'undefined') { document.querySelector('#hours .chart-box').innerHTML = '<p class="note">Grafiekbibliotheek kon niet laden (geen internet?). De tabel hieronder werkt wel.</p>'; }
+  else hchart = new Chart(document.getElementById('hchart'), {
+    type: 'bar',
+    data: {labels: rows.map(r => hhmm(r[0]).slice(0, 2)), datasets: [
+      {label: 'Prijs', data: ct, order: 2,
+       backgroundColor: ct.map((_, i) => inBlock(i) ? accent : (cur >= 0 && i < cur) ? colPast : colRest),
+       borderColor: ct.map((_, i) => i === cur ? css('--text') : 'transparent'), borderWidth: ct.map((_, i) => i === cur ? 2 : 0),
+       borderRadius: 4, borderSkipped: 'start', categoryPercentage: .9, barPercentage: .92},
+      {type: 'line', label: 'Daggemiddelde', data: ct.map(() => avg), order: 1, borderColor: css('--muted'), borderDash: [5, 4],
+       borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0}]},
+    options: {responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: {mode: 'index', intersect: false},
+      plugins: {legend: {display: false},
+        tooltip: {...tooltipOpts({
+          title: items => span(rows[items[0].dataIndex][0]),
+          label: item => item.datasetIndex === 0 ? `${fmt(item.raw, 1)} ct/kWh` : null,
+          footer: items => { const i = items[0].dataIndex; return [vsAvg(ct[i]), inBlock(i) ? 'In het goedkoopste blok' : ''].filter(Boolean).join('\n'); }}),
+          filter: item => item.datasetIndex === 0}},
+      scales: (o => { o.y.ticks.callback = v => fmt(v, 0); return o; })(axisOpts(max, 'ct/kWh', true))}
+  });
+
+  // tabel
+  let t = '<thead><tr><th>Uur</th><th>Excl. btw (ct/kWh)</th><th>Incl. btw (ct/kWh)</th></tr></thead><tbody>';
+  rows.forEach((r, i) => { t += `<tr${i === cur ? ' style="font-weight:600"' : ''}><td>${span(r[0])}${inBlock(i) ? ' ·' : ''}</td><td>${fmt(r[1] * 100, 2)}</td><td>${fmt(ct[i], 2)}</td></tr>`; });
+  document.getElementById('tblHours').innerHTML = t + '</tbody>';
+}
+
 // ---- versleutelde data (online versie) ----
 const LS_PW = 'prima-energie-pw-v1';
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -879,6 +1077,7 @@ function init(){
   if (window.PRIMA_DATA) { try { addSeries(extractParams(window.PRIMA_DATA)); } catch (e) { console.warn('data.js kon niet worden gelezen', e); } }
   const u = lsGet(LS_UI); if (u) { UI = {...UI, ...u, years: u.years ? new Set(u.years) : null}; }
   if (!PLACES[UI.place]) UI.place = 'De Bilt (KNMI)';
+  if (location.hash === '#uur') UI.view = 'hours'; else if (location.hash === '#overzicht') UI.view = 'overview';
   const w = lsGet(LS_W); if (w && Array.isArray(w.t)) WEATHER = w;
   initControls();
   render();
