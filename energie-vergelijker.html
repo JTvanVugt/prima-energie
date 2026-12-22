@@ -173,12 +173,12 @@ details.tbl summary{cursor:pointer;font-size:14px;color:var(--text2);margin:14px
       <div class="kpis compact" id="hUseKpis"></div>
       <div class="card">
         <div class="chart-box" style="height:260px"><canvas id="uchart" aria-label="Stroomverbruik per uur" role="img"></canvas></div>
-        <div class="legend-note"><span>Gemeten door de YouLess, per uur</span><span>kosten = verbruik × kale marktprijs incl. btw</span></div>
+        <div class="legend-note"><span>Gemeten door de YouLess, per uur</span><span>kosten = verbruik × totaalprijs per uur</span></div>
       </div>
     </div>
     <details class="tbl"><summary>Prijzen en verbruik per uur als tabel</summary>
       <div class="tbl-wrap"><table id="tblHours"></table></div></details>
-    <p class="note">Kale marktprijs (EPEX day-ahead, via EnergyZero) inclusief 21% btw. Energiebelasting en de opslag van je leverancier komen hier nog bij. De prijzen voor morgen worden rond 13:00 bekend.</p>
+    <p class="note" id="hTariff"></p>
   </section>
 
   <main id="app" class="hidden">
@@ -894,6 +894,10 @@ function exportCsv(){
 
 // ---- uurprijzen (EnergyZero, day-ahead) ----
 const LS_P = 'prima-energie-prijzen-v1', BTW = 1.21, HOUR = 3600e3;
+// Tarief Vattenfall dynamisch (VvE, vanaf 1 maart 2027), bedragen per kWh incl. btw. Vaste kosten (netbeheer,
+// vastrecht, heffingskorting) zitten hier niet in: die hangen niet af van wanneer je stroom gebruikt.
+const TARIEF = {opslag: 0.016, belasting: 0.072, naam: 'Vattenfall 2027'};
+const allInCt = eurExcl => (eurExcl * BTW + TARIEF.opslag + TARIEF.belasting) * 100; // beurs excl. btw (€/kWh) -> totaal ct/kWh
 let PRICES = lsGet(LS_P) || {};      // dn -> [[ms, €/kWh excl. btw], ...]; alleen volledige dagen (die veranderen niet meer)
 const PRICE_TMP = {}, PRICE_BUSY = {}; // onvolledige dagen (morgen vóór 13:00) en lopende verzoeken
 let HDAY = null, hchart = null, priceErr = '', lastToday = null, lastHour = null;
@@ -953,7 +957,7 @@ function renderUsage(dn, rows, cur){
   if (!hourData()) { box.classList.add('hidden'); if (uchart) { uchart.destroy(); uchart = null; } return null; }
   box.classList.remove('hidden');
   const start = midnightUTC(dn), n = hoursInDay(dn);
-  const price = new Map((rows || []).map(r => [r[0], r[1] * BTW * 100]));
+  const price = new Map((rows || []).map(r => [r[0], allInCt(r[1])]));
   const slots = Array.from({length: n}, (_, h) => { const t = start + h * HOUR, wh = whAt(t); return {t, kwh: wh == null ? null : wh / 1000, ct: price.has(t) ? price.get(t) : null}; });
   const measured = slots.filter(x => x.kwh != null);
   const note = document.getElementById('hUseNote');
@@ -968,13 +972,13 @@ function renderUsage(dn, rows, cur){
   const cost = priced.reduce((a, x) => a + x.kwh * x.ct, 0) / 100;          // euro
   const pkwh = priced.reduce((a, x) => a + x.kwh, 0);
   const paid = pkwh > 0 ? cost * 100 / pkwh : null;                         // ct/kWh, gewogen naar verbruik
-  const avgCt = rows && rows.length ? rows.reduce((a, r) => a + r[1], 0) / rows.length * BTW * 100 : null;
+  const avgCt = rows && rows.length ? allInCt(rows.reduce((a, r) => a + r[1], 0) / rows.length) : null;
   const lastT = measured[measured.length - 1].t;
   note.textContent = measured.length < n ? `${measured.length} van ${n} uur gemeten (t/m ${hhmm(lastT + HOUR)})` : '';
 
   let tiles = `<div class="card kpi"><div class="lbl">Verbruik</div><div class="val">${fmt(kwh, 2)}<small>kWh</small></div><div class="cmp">${measured.length} uur</div></div>`;
   if (priced.length) {
-    tiles += `<div class="card kpi"><div class="lbl">Kosten (marktprijs)</div><div class="val">€ ${fmt(cost, 2)}</div><div class="cmp">excl. energiebelasting en opslag</div></div>`;
+    tiles += `<div class="card kpi"><div class="lbl">Kosten</div><div class="val">€ ${fmt(cost, 2)}</div><div class="cmp">beurs + opslag + energiebelasting</div></div>`;
     const p = avgCt ? pct(paid, avgCt) : null;
     tiles += `<div class="card kpi"><div class="lbl">Jouw gemiddelde prijs</div><div class="val">${fmt(paid, 1)}<small>ct/kWh</small></div><div class="cmp">${p == null ? '' : `<span class="delta">${fmtPct(p)}</span> t.o.v. daggemiddelde`}</div></div>`;
   }
@@ -1029,6 +1033,7 @@ function renderHours(){
   document.getElementById('hNext').disabled = dn >= today + 1;
   document.getElementById('hToday').disabled = dn === today;
   document.getElementById('hBlock').value = UI.hBlock;
+  document.getElementById('hTariff').textContent = `Totaalprijs per kWh incl. btw volgens het tarief ${TARIEF.naam}: beursprijs (EPEX day-ahead, via EnergyZero, gemiddeld per uur) + 21% btw + opslag € ${fmt(TARIEF.opslag, 3)} + energiebelasting € ${fmt(TARIEF.belasting, 3)}. Vaste kosten zoals netbeheer en vastrecht zitten er niet in. De prijzen voor morgen worden rond 13:00 bekend.`;
 
   const rows = pricesFor(dn);
   fetchPrices(dn);
@@ -1045,7 +1050,7 @@ function renderHours(){
   }
   st.textContent = priceErr;
 
-  const ct = rows.map(r => r[1] * BTW * 100); // cent per kWh incl. btw
+  const ct = rows.map(r => allInCt(r[1])); // totaalprijs in cent per kWh incl. btw
   const avg = ct.reduce((a, b) => a + b, 0) / ct.length;
   let lo = 0, hi = 0; ct.forEach((v, i) => { if (v < ct[lo]) lo = i; if (v > ct[hi]) hi = i; });
   const cur = dn === today ? rows.findIndex(r => now >= r[0] && now < r[0] + HOUR) : -1;
@@ -1058,7 +1063,7 @@ function renderHours(){
   tiles += hourTile('Daggemiddelde', avg, `${ct.length} uur`);
   tiles += hourTile('Laagste', ct[lo], span(rows[lo][0]));
   tiles += hourTile('Hoogste', ct[hi], span(rows[hi][0]));
-  if (block) tiles += hourTile(`Goedkoopste ${block.len} uur${dn === today ? ' vanaf nu' : ''}`, block.avg * BTW * 100,
+  if (block) tiles += hourTile(`Goedkoopste ${block.len} uur${dn === today ? ' vanaf nu' : ''}`, allInCt(block.avg),
     `${hhmm(rows[block.i][0])}–${hhmm(rows[block.i + block.len - 1][0] + HOUR)}`);
   else tiles += `<div class="card kpi"><div class="lbl">Goedkoopste ${UI.hBlock} uur</div><div class="cmp">Vandaag zijn er geen ${UI.hBlock} uur meer over. Kijk bij morgen.</div></div>`;
   document.getElementById('hKpis').innerHTML = tiles;
@@ -1095,7 +1100,7 @@ function renderHours(){
   // verbruik + tabel
   renderUsage(dn, rows, cur);
   const hasUse = !!hourData();
-  let t = `<thead><tr><th>Uur</th><th>Excl. btw (ct/kWh)</th><th>Incl. btw (ct/kWh)</th>${hasUse ? '<th>Verbruik (kWh)</th><th>Kosten (€)</th>' : ''}</tr></thead><tbody>`;
+  let t = `<thead><tr><th>Uur</th><th>Beurs excl. btw (ct/kWh)</th><th>Totaal incl. btw (ct/kWh)</th>${hasUse ? '<th>Verbruik (kWh)</th><th>Kosten (€)</th>' : ''}</tr></thead><tbody>`;
   rows.forEach((r, i) => {
     const wh = hasUse ? whAt(r[0]) : null;
     t += `<tr${i === cur ? ' style="font-weight:600"' : ''}><td>${span(r[0])}${inBlock(i) ? ' ·' : ''}</td><td>${fmt(r[1] * 100, 2)}</td><td>${fmt(ct[i], 2)}</td>` +
