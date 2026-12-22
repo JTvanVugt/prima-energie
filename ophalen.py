@@ -260,7 +260,7 @@ def write_datajs(params: list) -> None:
         hours = load_hours(HOURS_DIR)
         if hours:
             payload["uren"] = hours
-            log(f"  uurdata: {sum(v is not None for v in hours['wh'])} uren", True)
+            log(f"  uurdata: {sum(v is not None for v in hours['wh'])} uren")
     text = json.dumps(payload, separators=(",", ":"))
     page_pw = os.environ.get("PRIMA_PAGINA_WACHTWOORD")
     if page_pw:
