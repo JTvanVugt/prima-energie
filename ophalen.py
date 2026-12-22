@@ -9,6 +9,7 @@ Gebruik:
   python ophalen.py --alleen-datajs    data.js opnieuw maken uit de bestanden in Input/ (zonder internet)
   python ophalen.py --vergeet          inloggegevens uit Windows Referentiebeheer verwijderen
   python ophalen.py --github-geheimen  inloggegevens en paginawachtwoord als geheimen in GitHub zetten
+  python ophalen.py --uren MAP         ook de YouLess-uurdata uit MAP/uren/*.json meenemen in data.js
 
 Het wachtwoord wordt bewaard in Windows Referentiebeheer (Credential Manager), niet in een bestand.
 Op de laptop wordt alleen de Python-standaardbibliotheek gebruikt.
@@ -234,9 +235,32 @@ def encrypt(text: str, password: str) -> dict:
     return {"v": 1, "iter": PBKDF2_ITER, "z": 1, "salt": b64(salt), "iv": b64(iv), "ct": b64(ct)}
 
 
+HOURS_DIR = None  # map met uren/*.json van de NAS (prima-energie-data), via --uren
+
+
+def load_hours(folder) -> dict:
+    """Uurverbruik (Wh) uit de maandbestanden van de NAS, compact: begintijd + reeks met null voor gaten."""
+    wh = {}
+    for f in sorted(Path(folder, "uren").glob("*.json")):
+        try:
+            wh.update({int(k): v for k, v in json.loads(f.read_text(encoding="utf-8")).get("uren", {}).items()})
+        except (ValueError, OSError, AttributeError) as e:
+            log(f"Waarschuwing: {f.name} overgeslagen ({e})", True)
+    if not wh:
+        return None
+    t0, t1 = min(wh), max(wh)
+    return {"t0": t0, "dt": 3600,
+            "wh": [None if wh.get(t) is None else round(wh[t]) for t in range(t0, t1 + 3600, 3600)]}
+
+
 def write_datajs(params: list) -> None:
     payload = {"generated": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
                "params": [compact(p) for p in params]}
+    if HOURS_DIR:
+        hours = load_hours(HOURS_DIR)
+        if hours:
+            payload["uren"] = hours
+            log(f"  uurdata: {sum(v is not None for v in hours['wh'])} uren", True)
     text = json.dumps(payload, separators=(",", ":"))
     page_pw = os.environ.get("PRIMA_PAGINA_WACHTWOORD")
     if page_pw:
@@ -406,12 +430,15 @@ def main() -> int:
     ap.add_argument("--opnieuw-inloggen", action="store_true", help="nieuwe inloggegevens opgeven")
     ap.add_argument("--vergeet", action="store_true", help="opgeslagen inloggegevens verwijderen")
     ap.add_argument("--alleen-datajs", action="store_true", help="data.js maken uit Input/ zonder internet")
+    ap.add_argument("--uren", metavar="MAP", help="YouLess-uurdata uit MAP/uren/*.json meenemen")
     ap.add_argument("--taak-installeren", nargs="?", const="07:30", metavar="UU:MM",
                     help="dagelijkse taak aanmaken (standaard 07:30)")
     ap.add_argument("--taak-verwijderen", action="store_true", help="dagelijkse taak verwijderen")
     ap.add_argument("--github-geheimen", nargs="?", const="JTvanVugt/prima-energie", metavar="EIGENAAR/REPO",
                     help="inloggegevens en paginawachtwoord als geheimen in GitHub zetten")
     a = ap.parse_args()
+    global HOURS_DIR
+    HOURS_DIR = a.uren
 
     if a.github_geheimen:
         return set_github_secrets(a.github_geheimen)

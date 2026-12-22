@@ -5,3 +5,10 @@ Input/
 ophalen.log
 __pycache__/
 site/
+# NAS: instellingen (met sleutel), archief en logboek blijven op de NAS
+nas/youless.ini
+nas/uren.json
+nas/uren.tmp
+nas/youless.log
+nas/uitvoer/
+nas/verbindingstest.txt

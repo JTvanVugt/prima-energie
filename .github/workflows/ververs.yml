@@ -3,7 +3,12 @@ name: Data verversen
 on:
   schedule:
     - cron: "30 5 * * *"   # dagelijks 05:30 UTC (06:30 's winters, 07:30 's zomers)
-  workflow_dispatch:        # handmatig starten via GitHub (ook vanuit de GitHub-app)
+  workflow_dispatch:        # handmatig starten via GitHub (ook vanuit de GitHub-app), en elk uur door de NAS
+    inputs:
+      alleen_uren:
+        description: "Portaal niet opnieuw uitlezen (alleen nieuwe uurdata van de NAS)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,6 +23,8 @@ concurrency:
 jobs:
   verversen:
     runs-on: ubuntu-latest
+    env:
+      HEEFT_DATA_TOKEN: ${{ secrets.DATA_TOKEN != '' }}
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -30,15 +37,48 @@ jobs:
 
       - run: pip install cryptography
 
-      - name: Ophalen uit het Prima Power-portaal
+      # Uurdata van de YouLess, door de NAS in de privé-repository gezet
+      - name: Uurdata ophalen
+        if: env.HEEFT_DATA_TOKEN == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/prima-energie-data
+          token: ${{ secrets.DATA_TOKEN }}
+          path: youless-data
+
+      # Portaaldata van de vorige keer: zo wordt het portaal niet elk uur opnieuw uitgelezen
+      - name: Vorige portaaldata terugzetten
+        id: portaal
+        uses: actions/cache/restore@v4
+        with:
+          path: Input
+          key: portaal-${{ github.run_id }}
+          restore-keys: portaal-
+
+      - name: Data.js maken
         env:
           PRIMA_EMAIL: ${{ secrets.PRIMA_EMAIL }}
           PRIMA_WACHTWOORD: ${{ secrets.PRIMA_WACHTWOORD }}
           PRIMA_PAGINA_WACHTWOORD: ${{ secrets.PRIMA_PAGINA_WACHTWOORD }}
+          ALLEEN_UREN: ${{ inputs.alleen_uren && steps.portaal.outputs.cache-matched-key != '' }}
         run: |
           test -n "$PRIMA_PAGINA_WACHTWOORD" || { echo "Geheim PRIMA_PAGINA_WACHTWOORD ontbreekt"; exit 1; }
-          python ophalen.py --stil
+          UREN=""; [ -d youless-data/uren ] && UREN="--uren youless-data"
+          if [ "$ALLEEN_UREN" = "true" ]; then
+            echo "Alleen uurdata bijwerken; portaaldata van de vorige keer"
+            python ophalen.py --alleen-datajs $UREN
+          else
+            python ophalen.py --stil $UREN
+            echo "PORTAAL_OPGEHAALD=true" >> "$GITHUB_ENV"
+          fi
           grep -q "window.PRIMA_ENC" data.js || { echo "data.js is niet versleuteld"; exit 1; }
+
+      - name: Portaaldata bewaren
+        if: env.PORTAAL_OPGEHAALD == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: Input
+          key: portaal-${{ github.run_id }}
 
       - name: Site samenstellen
         run: |
