@@ -20,6 +20,7 @@ import datetime as dt
 import hashlib
 import http.cookiejar
 import json
+import socket
 import sys
 import time
 import urllib.error
@@ -93,7 +94,15 @@ class YouLess:
 
     def _get(self, path):
         req = urllib.request.Request(self.base + path, headers={"User-Agent": UA})
-        return self.opener.open(req, timeout=20).read()
+        for attempt in (1, 2):
+            try:
+                return self.opener.open(req, timeout=20).read()
+            except urllib.error.HTTPError:
+                raise
+            except (socket.timeout, urllib.error.URLError, OSError) as e:
+                if attempt == 2:
+                    raise OSError("{}{} gaf geen antwoord: {}".format(self.base, path, getattr(e, "reason", e)))
+                time.sleep(5)
 
     def login(self):
         if not self.password:
