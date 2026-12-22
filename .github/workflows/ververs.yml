@@ -2,8 +2,9 @@ name: Data verversen
 
 on:
   schedule:
-    - cron: "30 5 * * *"   # dagelijks 05:30 UTC (06:30 's winters, 07:30 's zomers)
-  workflow_dispatch:        # handmatig starten via GitHub (ook vanuit de GitHub-app), en elk uur door de NAS
+    - cron: "30 5 * * *"   # dagelijks 05:30 UTC (06:30 's winters, 07:30 's zomers): alles, ook het portaal
+    - cron: "20 * * * *"   # elk uur: nieuwe uurdata van de NAS (die draait om 5 over), portaal van de vorige keer
+  workflow_dispatch:        # handmatig starten via GitHub (ook vanuit de GitHub-app)
     inputs:
       alleen_uren:
         description: "Portaal niet opnieuw uitlezen (alleen nieuwe uurdata van de NAS)"
@@ -60,7 +61,7 @@ jobs:
           PRIMA_EMAIL: ${{ secrets.PRIMA_EMAIL }}
           PRIMA_WACHTWOORD: ${{ secrets.PRIMA_WACHTWOORD }}
           PRIMA_PAGINA_WACHTWOORD: ${{ secrets.PRIMA_PAGINA_WACHTWOORD }}
-          ALLEEN_UREN: ${{ inputs.alleen_uren && steps.portaal.outputs.cache-matched-key != '' }}
+          ALLEEN_UREN: ${{ (inputs.alleen_uren || github.event.schedule == '20 * * * *') && steps.portaal.outputs.cache-matched-key != '' }}
         run: |
           test -n "$PRIMA_PAGINA_WACHTWOORD" || { echo "Geheim PRIMA_PAGINA_WACHTWOORD ontbreekt"; exit 1; }
           UREN=""; [ -d youless-data/uren ] && UREN="--uren youless-data"

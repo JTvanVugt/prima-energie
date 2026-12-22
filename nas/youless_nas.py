@@ -1,6 +1,6 @@
 """
-Leest het uurverbruik uit de YouLess LS120 en zet het in een privé GitHub-repository,
-waarna de energiepagina opnieuw wordt gemaakt. Bedoeld om elk uur te draaien op de
+Leest het uurverbruik uit de YouLess LS120 en zet het in een privé GitHub-repository.
+De energiepagina haalt het daar elk uur op (GitHub Actions, om 20 over het uur). Bedoeld om elk uur te draaien op de
 Synology NAS (DSM Taakplanner). Alleen Python-standaardbibliotheek, werkt vanaf Python 3.8.
 
 Gebruik:
@@ -236,12 +236,6 @@ class GitHub:
                 path, code, (res or {}).get("message", "")))
         return res["content"]["sha"]
 
-    def dispatch(self, repo, workflow):
-        code, res = self.call("POST", "/repos/{}/actions/workflows/{}/dispatches".format(repo, workflow),
-                              {"ref": "main", "inputs": {"alleen_uren": "true"}})
-        if code != 204:
-            raise RuntimeError("Verversing starten mislukt (HTTP {}): {}".format(code, (res or {}).get("message", "")))
-
 
 # ---------------------------------------------------------------- hoofdprogramma
 def read_config():
@@ -307,8 +301,6 @@ def main():
             store["uploaded"][m] = hashlib.sha256(todo[m].encode("utf-8")).hexdigest()
             save_store(store)
         log("GitHub: {} bijgewerkt".format(", ".join(sorted(todo))))
-        gh.dispatch(cp.get("github", "site_repo"), cp.get("github", "workflow", fallback="ververs.yml"))
-        log("GitHub: verversing van de pagina gestart")
     except (RuntimeError, urllib.error.URLError, OSError) as e:
         log("FOUT bij GitHub: {}".format(e))
         return 5
