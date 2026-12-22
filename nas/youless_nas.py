@@ -90,7 +90,8 @@ class YouLess:
         self.base = "http://" + host.strip().rstrip("/")
         self.password = password
         self.opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), _NoRedirect())
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), _NoRedirect(),
+            urllib.request.ProxyHandler({}))           # thuisnetwerk: nooit via een (NAS-)proxy
 
     def _get(self, path):
         req = urllib.request.Request(self.base + path, headers={"User-Agent": UA})
