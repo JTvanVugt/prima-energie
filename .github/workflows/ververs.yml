@@ -3,7 +3,7 @@ name: Data verversen
 on:
   schedule:
     - cron: "30 5 * * *"   # dagelijks 05:30 UTC (06:30 's winters, 07:30 's zomers): alles, ook het portaal
-    - cron: "20 * * * *"   # elk uur: nieuwe uurdata van de NAS (die draait om 5 over), portaal van de vorige keer
+    - cron: "20 * * * *"   # elk uur: nieuwe uurdata van de NAS (die draait om 5 over), portaal alleen als gisteren nog ontbreekt
   workflow_dispatch:        # handmatig starten via GitHub (ook vanuit de GitHub-app)
     inputs:
       alleen_uren:
@@ -56,21 +56,54 @@ jobs:
           key: portaal-${{ github.run_id }}
           restore-keys: portaal-
 
+      # GitHub start geplande taken vaak uren te laat; daarom haalt elke run een ontbrekende dag alsnog op.
+      # De stand van middernacht (begin van vandaag) sluit gisteren af.
+      - name: Portaaldata compleet t/m gisteren?
+        id: actueel
+        shell: python
+        run: |
+          import datetime as dt, json, os
+          from zoneinfo import ZoneInfo
+          vandaag = dt.datetime.now(ZoneInfo("Europe/Amsterdam")).date()
+          compleet = True
+          for naam in ("tapwater", "warmte", "koeling", "kwh"):
+              try:
+                  with open(f"Input/{naam}.json", encoding="utf-8") as f:
+                      r = json.load(f)["values"][-1]
+                  ts = (r.get("import_") or {}).get("created_at") or r["created_at"]
+                  dag = dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(ZoneInfo("Europe/Amsterdam")).date()
+              except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
+                  print(f"{naam}: niet bruikbaar ({type(e).__name__})")
+                  compleet = False
+                  continue
+              print(f"{naam}: laatste stand {dag}")
+              compleet = compleet and dag >= vandaag
+          print("Compleet t/m gisteren:", compleet)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"compleet={str(compleet).lower()}\n")
+
       - name: Data.js maken
         env:
           PRIMA_EMAIL: ${{ secrets.PRIMA_EMAIL }}
           PRIMA_WACHTWOORD: ${{ secrets.PRIMA_WACHTWOORD }}
           PRIMA_PAGINA_WACHTWOORD: ${{ secrets.PRIMA_PAGINA_WACHTWOORD }}
-          ALLEEN_UREN: ${{ (inputs.alleen_uren || github.event.schedule == '20 * * * *') && steps.portaal.outputs.cache-matched-key != '' }}
+          ALLEEN_UREN: ${{ (inputs.alleen_uren || (github.event.schedule == '20 * * * *' && steps.actueel.outputs.compleet == 'true')) && steps.portaal.outputs.cache-matched-key != '' }}
+          MAG_TERUGVALLEN: ${{ github.event.schedule == '20 * * * *' && steps.portaal.outputs.cache-matched-key != '' }}
         run: |
           test -n "$PRIMA_PAGINA_WACHTWOORD" || { echo "Geheim PRIMA_PAGINA_WACHTWOORD ontbreekt"; exit 1; }
           UREN=""; [ -d youless-data/uren ] && UREN="--uren youless-data"
           if [ "$ALLEEN_UREN" = "true" ]; then
             echo "Alleen uurdata bijwerken; portaaldata van de vorige keer"
             python ophalen.py --alleen-datajs $UREN
-          else
-            python ophalen.py --stil $UREN
+          elif python ophalen.py --stil $UREN; then
             echo "PORTAAL_OPGEHAALD=true" >> "$GITHUB_ENV"
+          elif [ "$MAG_TERUGVALLEN" = "true" ]; then
+            # Uurlijkse run: uurdata toch bijwerken; de volgende run probeert het portaal opnieuw
+            echo "::warning::Portaal uitlezen mislukt; portaaldata van de vorige keer gebruikt"
+            python ophalen.py --alleen-datajs $UREN
+          else
+            tail -n 5 ophalen.log
+            exit 1
           fi
           grep -q "window.PRIMA_ENC" data.js || { echo "data.js is niet versleuteld"; exit 1; }
 
