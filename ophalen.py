@@ -45,6 +45,7 @@ PARAMS = {  # parameter-id -> bestandsnaam
 HERE = Path(__file__).resolve().parent
 INPUT = HERE / "Input"
 DATAJS = HERE / "data.js"
+OPGEHAALD = INPUT / "opgehaald.json"  # wanneer het portaal voor het laatst helemaal is uitgelezen
 LOG = HERE / "ophalen.log"
 CRED_TARGET = "Prima Energie vergelijker (prima-power.nl)"
 TASK_NAME = "Prima Energie ophalen"
@@ -253,8 +254,17 @@ def load_hours(folder) -> dict:
             "wh": [None if wh.get(t) is None else round(wh[t]) for t in range(t0, t1 + 3600, 3600)]}
 
 
+def portal_time():
+    """Tijdstip van de laatste geslaagde uitlezing van het portaal, of None als dat niet bekend is."""
+    try:
+        return dt.datetime.fromisoformat(json.loads(OPGEHAALD.read_text(encoding="utf-8"))["opgehaald"]).isoformat()
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def write_datajs(params: list) -> None:
     payload = {"generated": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+               "portaal": portal_time(),
                "params": [compact(p) for p in params]}
     if HOURS_DIR:
         hours = load_hours(HOURS_DIR)
@@ -407,6 +417,8 @@ def fetch(quiet: bool, relogin: bool) -> int:
             last = data["values"][-1].get("created_at", "?")
             log(f"  {name:<9} ({pid}): {len(data['values'])} waarden, laatste {last[:10]}", quiet)
             results.append(data)
+        now = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+        OPGEHAALD.write_text(json.dumps({"opgehaald": now}), encoding="utf-8")
     except LoginError as e:
         log(f"FOUT: {e}", quiet)
         if not quiet:

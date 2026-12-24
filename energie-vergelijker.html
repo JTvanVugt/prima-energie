@@ -559,16 +559,21 @@ function renderFreshness(){
   const lastMeas = Math.max(...keys.map(k => lastDn(SERIES[k])));
   const today = localDn(Date.now());
   const gen = window.PRIMA_DATA && window.PRIMA_DATA.generated ? new Date(window.PRIMA_DATA.generated) : null;
-  const ageH = gen ? (Date.now() - gen.getTime()) / 3600e3 : null;
+  // de pagina wordt elk uur opnieuw gemaakt, het portaal meestal maar eens per dag uitgelezen
+  const portal = window.PRIMA_DATA && window.PRIMA_DATA.portaal ? new Date(window.PRIMA_DATA.portaal) : null;
+  const read = portal || gen;
+  const ageH = read ? (Date.now() - read.getTime()) / 3600e3 : null;
   // verouderd als het ophalen > 48 uur geleden is, of de laatste meting ouder is dan 3 dagen
   const stale = (ageH != null && ageH > STALE_HOURS) || today - lastMeas > 3;
   const [, m, d] = dnToYMD(lastMeas);
-  const genTxt = gen ? gen.toLocaleString('nl-NL', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : null;
-  let txt = gen ? `Bijgewerkt <b>${esc(genTxt)}</b> · meting t/m ${d} ${MON[m-1]}` : `Handmatig geladen · meting t/m ${d} ${MON[m-1]}`;
+  const when = x => esc(x.toLocaleString('nl-NL', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}));
+  const meas = `meting t/m ${d} ${MON[m-1]}`;
+  let txt = portal ? `Portaal uitgelezen <b>${when(portal)}</b> · ${meas}${gen ? ` · pagina bijgewerkt ${when(gen)}` : ''}`
+    : gen ? `Bijgewerkt <b>${when(gen)}</b> · ${meas}` : `Handmatig geladen · ${meas}`;
   if (stale) {
-    const days = gen && ageH > STALE_HOURS ? Math.floor(ageH / 24) : today - lastMeas;
+    const days = read && ageH > STALE_HOURS ? Math.floor(ageH / 24) : today - lastMeas;
     txt = `⚠ <b>Verouderd</b> (${days} dagen) · ${txt}`;
-    el.title = gen && ageH > STALE_HOURS
+    el.title = read && ageH > STALE_HOURS
       ? 'Het automatisch ophalen heeft al even niet gedraaid. Kijk in ophalen.log of draai "python ophalen.py" in de projectmap.'
       : 'Het portaal levert al enkele dagen geen nieuwe metingen.';
   } else { txt = `✓ ${txt}`; el.title = ''; }
@@ -705,7 +710,7 @@ function render(){
   document.getElementById('years').innerHTML = ys.map(y => `<button class="chip" data-v="${y}" aria-pressed="${UI.years.has(y)}" style="--c:${yearColor(y)}"><span class="sw"></span>${y}</button>`).join('');
   document.getElementById('dataRange').textContent = `Data van ${fmtDate(s.start)} t/m ${fmtDate(lastDn(s))} · ${s.est.reduce((a, b) => a + b, 0)} geschatte dagen`;
   renderFreshness();
-  document.getElementById('seriesList').textContent = (window.PRIMA_DATA && window.PRIMA_DATA.generated ? `Automatisch opgehaald op ${new Date(window.PRIMA_DATA.generated).toLocaleString('nl-NL', {dateStyle: 'long', timeStyle: 'short'})} · ` : '') + 'Geladen: ' + sortedKeys().map(k => `${SERIES[k].name} (${SERIES[k].title}, ${fmtDate(lastDn(SERIES[k]))})`).join(' · ');
+  document.getElementById('seriesList').textContent = (window.PRIMA_DATA && window.PRIMA_DATA.generated ? `Automatisch opgehaald op ${new Date(window.PRIMA_DATA.portaal || window.PRIMA_DATA.generated).toLocaleString('nl-NL', {dateStyle: 'long', timeStyle: 'short'})} · ` : '') + 'Geladen: ' + sortedKeys().map(k => `${SERIES[k].name} (${SERIES[k].title}, ${fmtDate(lastDn(SERIES[k]))})`).join(' · ');
 
   renderKpis(s);
 
