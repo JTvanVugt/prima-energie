@@ -254,6 +254,23 @@ def load_hours(folder) -> dict:
             "wh": [None if wh.get(t) is None else round(wh[t]) for t in range(t0, t1 + 3600, 3600)]}
 
 
+STANDEN_DAGEN = 62  # zoveel dagen meterstanden gaan mee naar de pagina
+
+
+def load_readings(folder) -> dict:
+    """Meterstanden (kWh) van de YouLess uit dezelfde maandbestanden, alleen de recente."""
+    kwh = {}
+    for f in sorted(Path(folder, "uren").glob("*.json")):
+        try:
+            kwh.update({int(k): v for k, v in json.loads(f.read_text(encoding="utf-8")).get("standen", {}).items()})
+        except (ValueError, OSError, AttributeError):
+            pass  # load_hours heeft dit bestand al gemeld
+    if not kwh:
+        return None
+    t = [k for k in sorted(kwh) if k >= max(kwh) - STANDEN_DAGEN * 86400]
+    return {"t": t, "kwh": [kwh[k] for k in t]}
+
+
 def portal_time():
     """Tijdstip van de laatste geslaagde uitlezing van het portaal, of None als dat niet bekend is."""
     try:
@@ -271,6 +288,10 @@ def write_datajs(params: list) -> None:
         if hours:
             payload["uren"] = hours
             log(f"  uurdata: {sum(v is not None for v in hours['wh'])} uren")
+        readings = load_readings(HOURS_DIR)
+        if readings:
+            payload["standen"] = readings
+            log(f"  meterstanden YouLess: {len(readings['t'])}")
     text = json.dumps(payload, separators=(",", ":"))
     page_pw = os.environ.get("PRIMA_PAGINA_WACHTWOORD")
     if page_pw:

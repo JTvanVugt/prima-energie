@@ -179,6 +179,14 @@ details.tbl summary{cursor:pointer;font-size:14px;color:var(--text2);margin:14px
     <details class="tbl"><summary>Prijzen en verbruik per uur als tabel</summary>
       <div class="tbl-wrap"><table id="tblHours"></table></div></details>
     <p class="note" id="hTariff"></p>
+    <div id="hMeter" class="hidden">
+      <div class="section-h"><h2>Meterstand controleren</h2><span class="note" id="hMeterNote"></span></div>
+      <div class="kpis compact" id="hMeterKpis"></div>
+      <details class="tbl" id="hMeterTbl"><summary>Meterstanden per dag als tabel</summary>
+        <div class="tbl-wrap"><table id="tblMeter"></table></div>
+        <p class="note">Standen om 00:00 uur. Verschil = YouLess min portaal; verandering = hoeveel dat verschil in een dag opschoof.
+          Rood = meer dan 0,5 kWh verandering in een dag: dan mist of telt een van beide te veel. * = door het portaal geschat.</p></details>
+    </div>
   </section>
 
   <main id="app" class="hidden">
@@ -1014,6 +1022,56 @@ function renderUsage(dn, rows, cur){
   return slots;
 }
 
+// ---- meterstanden: YouLess naast het portaal ----
+const DIFF_WARN = 1, SHIFT_WARN = 0.5; // kWh
+function readingData(){ const r = window.PRIMA_DATA && window.PRIMA_DATA.standen; return r && Array.isArray(r.t) && r.t.length ? r : null; }
+// YouLess-stand op tijdstip T (ms): dichtstbijzijnde uitlezing, met het uurverbruik teruggerekend naar T
+function youlessAt(T){
+  const r = readingData(); if (!r) return null;
+  let k = 0; r.t.forEach((s, i) => { if (Math.abs(s * 1000 - T) < Math.abs(r.t[k] * 1000 - T)) k = i; });
+  const ts = r.t[k] * 1000, a = Math.min(T, ts), b = Math.max(T, ts);
+  let wh = 0;
+  for (let h = Math.floor(a / HOUR) * HOUR; h < b; h += HOUR) {
+    const frac = (Math.min(b, h + HOUR) - Math.max(a, h)) / HOUR, v = whAt(h);
+    if (v != null) wh += v * frac;
+    else if (frac > 0.25) return null; // gat in de uurdata; een paar minuten is verwaarloosbaar
+  }
+  return r.kwh[k] + (T > ts ? wh : -wh) / 1000;
+}
+function portalReadings(){ // [{t: ms, v: kWh, est}]
+  const p = ((window.PRIMA_DATA && window.PRIMA_DATA.params) || []).find(x => Array.isArray(x.t) && classify(x.title, x.unit)[0] === 'kwh');
+  if (!p) return [];
+  const est = new Set(p.i || []);
+  return p.t.map((s, i) => ({t: s * 1000, v: p.v[i] * (p.factor || 1), est: est.has(i)}));
+}
+const fmtSigned = v => v == null ? '–' : `${v > 0.005 ? '+' : v < -0.005 ? '−' : '±'}${fmt(Math.abs(v), 2)}`;
+function renderMeter(){
+  const r = readingData();
+  document.getElementById('hMeter').classList.toggle('hidden', !r);
+  if (!r) return;
+  const red = (txt, on) => on ? `<span style="color:var(--s8);font-weight:600">${txt}</span>` : txt;
+  const moment = t => `${fmtDate(localDn(t))} ${hhmm(t)}`;
+  const portal = portalReadings(), rows = portal.slice(-31).map(p => { const y = youlessAt(p.t); return {...p, y, diff: y == null ? null : y - p.v}; });
+  rows.forEach((x, i) => { const q = rows[i - 1]; x.shift = q && x.diff != null && q.diff != null && x.t - q.t < 1.5 * DAY ? x.diff - q.diff : null; });
+  const n = r.t.length - 1, tile = (lbl, val, sub) => `<div class="card kpi"><div class="lbl">${lbl}</div><div class="val">${val}<small>kWh</small></div><div class="cmp">${sub}</div></div>`;
+  const both = rows.filter(x => x.diff != null), last = both[both.length - 1];
+  let tiles = tile('YouLess, laatste stand', fmt(r.kwh[n], 1), moment(r.t[n] * 1000));
+  if (portal.length) { const p = portal[portal.length - 1]; tiles += tile('Portaal, laatste stand', fmt(p.v, 1), moment(p.t) + (p.est ? ' (geschat)' : '')); }
+  let note = 'Nog geen moment waarop beide standen bekend zijn.';
+  if (last) {
+    const big = Math.abs(last.diff) >= DIFF_WARN, shifts = both.filter(x => x.shift != null && Math.abs(x.shift) > SHIFT_WARN).length;
+    tiles += tile('Verschil', red(fmtSigned(last.diff), big), `YouLess ${fmt(last.y, 1)} en portaal ${fmt(last.v, 1)} op ${moment(last.t)}`);
+    note = Math.abs(last.diff) > 100 ? 'Groot vast verschil: waarschijnlijk is de beginstand in de YouLess nog niet ingesteld.'
+      : big ? `⚠ Verschil van ${fmt(DIFF_WARN, 0)} kWh of meer.` : '✓ De standen komen overeen.';
+    if (shifts) note += ` Op ${shifts} ${shifts === 1 ? 'dag' : 'dagen'} schoof het verschil meer dan ${fmt(SHIFT_WARN, 1)} kWh op.`;
+  }
+  document.getElementById('hMeterNote').textContent = note;
+  document.getElementById('hMeterKpis').innerHTML = tiles;
+  document.getElementById('hMeterTbl').classList.toggle('hidden', !both.length);
+  document.getElementById('tblMeter').innerHTML = '<thead><tr><th>Stand op</th><th>Portaal (kWh)</th><th>YouLess (kWh)</th><th>Verschil</th><th>Verandering</th></tr></thead><tbody>' +
+    both.reverse().map(x => `<tr><td>${fmtDate(localDn(x.t))}</td><td>${fmt(x.v, 1)}${x.est ? '*' : ''}</td><td>${fmt(x.y, 2)}</td><td>${fmtSigned(x.diff)}</td><td>${red(fmtSigned(x.shift), x.shift != null && Math.abs(x.shift) > SHIFT_WARN)}</td></tr>`).join('') + '</tbody>';
+}
+
 function cheapestBlock(rows, from, len){
   let best = null;
   for (let i = from; i + len <= rows.length; i++) {
@@ -1040,6 +1098,7 @@ function renderHours(){
   document.getElementById('hBlock').value = UI.hBlock;
   document.getElementById('hTariff').textContent = `Totaalprijs per kWh incl. btw volgens het tarief ${TARIEF.naam}: beursprijs (EPEX day-ahead, via EnergyZero, gemiddeld per uur) + 21% btw + opslag € ${fmt(TARIEF.opslag, 3)} + energiebelasting € ${fmt(TARIEF.belasting, 3)}. Vaste kosten zoals netbeheer en vastrecht zitten er niet in. De prijzen voor morgen worden rond 13:00 bekend.`;
 
+  renderMeter();
   const rows = pricesFor(dn);
   fetchPrices(dn);
   const st = document.getElementById('hStatus');

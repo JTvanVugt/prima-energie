@@ -1,5 +1,5 @@
 """
-Leest het uurverbruik uit de YouLess LS120 en zet het in een privé GitHub-repository.
+Leest het uurverbruik en de meterstand uit de YouLess LS120 en zet ze in een privé GitHub-repository.
 De energiepagina haalt het daar elk uur op (GitHub Actions, om 20 over het uur). Bedoeld om elk uur te draaien op de
 Synology NAS (DSM Taakplanner). Alleen Python-standaardbibliotheek, werkt vanaf Python 3.8.
 
@@ -29,7 +29,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "youless.ini"
-STORE = HERE / "uren.json"      # {"wh": {"<unix utc>": Wh}, "uploaded": {"YYYY-MM": sha256}, "sha": {...}}
+STORE = HERE / "uren.json"      # {"wh": {"<unix utc>": Wh}, "standen": {"<unix utc>": kWh}, "uploaded": {"YYYY-MM": sha256}, "sha": {...}}
 LOG = HERE / "youless.log"
 DRY_OUT = HERE / "uitvoer"
 UA = "prima-energie-youless/1.0"
@@ -155,6 +155,15 @@ class YouLess:
             out.append((local_to_utc(n0 + i * step), wh))
         return t0, out
 
+    def reading(self):
+        """Huidige meterstand: (unix utc, kWh)."""
+        e = self.json("/e")
+        e = e[0] if isinstance(e, list) else e
+        kwh = float(str(e["net"]).strip().replace(",", "."))
+        now = int(time.time())
+        ts = int(e.get("tm") or 0)
+        return (ts if abs(now - ts) < 600 else now), round(kwh, 3)  # klok van de YouLess loopt niet goed: eigen tijd
+
 
 # ---------------------------------------------------------------- opslag
 def load_store():
@@ -201,13 +210,19 @@ def collect(yl, store, since=0):
 
 
 def month_files(store):
-    """Groepeert per maand (UTC) tot {'YYYY-MM': json-tekst}."""
+    """Groepeert per maand (UTC) tot {'YYYY-MM': json-tekst}: uurverbruik in Wh en meterstanden in kWh."""
     months = {}
-    for k, wh in store["wh"].items():
-        m = time.strftime("%Y-%m", time.gmtime(int(k)))
-        months.setdefault(m, {})[k] = wh
-    return {m: json.dumps({"eenheid": "Wh", "uren": dict(sorted(v.items()))}, separators=(",", ":"))
-            for m, v in months.items()}
+    for name, values in (("uren", store["wh"]), ("standen", store.get("standen", {}))):
+        for k, v in values.items():
+            m = time.strftime("%Y-%m", time.gmtime(int(k)))
+            months.setdefault(m, {}).setdefault(name, {})[k] = v
+    out = {}
+    for m, d in months.items():
+        body = {"eenheid": "Wh", "uren": dict(sorted(d.get("uren", {}).items()))}
+        if d.get("standen"):
+            body["standen"] = dict(sorted(d["standen"].items()))
+        out[m] = json.dumps(body, separators=(",", ":"))
+    return out
 
 
 # ---------------------------------------------------------------- GitHub
@@ -285,6 +300,13 @@ def main():
     except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
         log("FOUT bij uitlezen YouLess: {}".format(e))
         return 4
+    try:                                                # de uurdata gaat door, ook als dit mislukt
+        ts, kwh = yl.reading()
+        if kwh > 0:
+            store.setdefault("standen", {})[str(ts)] = kwh
+            log("Meterstand: {} kWh".format(kwh))
+    except (NotFound, urllib.error.URLError, OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
+        log("Waarschuwing: meterstand niet gelezen: {!r}".format(e))
     save_store(store)
     log("YouLess: {} pagina's gelezen, {} nieuwe en {} gewijzigde uren, {} in archief".format(
         pages, new, changed, len(store["wh"])))

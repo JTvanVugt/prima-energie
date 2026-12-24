@@ -1,6 +1,6 @@
 # Uurdata van de YouLess via de Synology NAS
 
-Elk uur leest de NAS het uurverbruik uit de YouLess en zet het in de privé-repository
+Elk uur leest de NAS het uurverbruik en de meterstand uit de YouLess en zet ze in de privé-repository
 `prima-energie-data` op GitHub. Om 20 over het uur maakt GitHub de pagina opnieuw, met
 het verbruik erin.
 
@@ -76,6 +76,9 @@ Selecteer de taak en klik **Uitvoeren**. In de map verschijnen:
 
 - Na de eerstvolgende keer "20 over het uur" staat onder de uurprijzen het blok
   **Verbruik** op de pagina.
+- Onderaan "Per uur" staat **Meterstand controleren**: de YouLess-stand naast die van het
+  portaal. Is er een groot vast verschil, stel dan in de YouLess de beginstand in op wat de
+  meter in de meterkast aangeeft.
 - Op github.com zie je in `prima-energie-data` de map `uren` met een bestand per maand.
 
 ## Als het niet werkt
