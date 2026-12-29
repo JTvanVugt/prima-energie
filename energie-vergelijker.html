@@ -145,7 +145,7 @@ details.tbl summary{cursor:pointer;font-size:14px;color:var(--text2);margin:14px
     <p class="note">De verbruiksdata blijft in deze browser. Voor de weervergelijking haalt de pagina temperaturen op bij Open-Meteo voor de gekozen plaats (alleen de coördinaten van die plaats worden verstuurd).</p>
   </div>
 
-  <section id="hours" class="hidden" aria-label="Stroomprijzen per uur">
+  <section id="hours" class="hidden" aria-label="Verbruik en stroomprijzen per uur">
     <div class="controls">
       <div class="ctl"><label class="cap">Dag</label><div class="daynav">
         <button class="btn" id="hPrev" aria-label="Vorige dag">◀</button>
@@ -157,6 +157,15 @@ details.tbl summary{cursor:pointer;font-size:14px;color:var(--text2);margin:14px
           <option value="1">1 uur</option><option value="2">2 uur</option><option value="3">3 uur</option>
           <option value="4">4 uur</option><option value="6">6 uur</option></select></div>
     </div>
+    <div id="hUse" class="hidden">
+      <div class="section-h"><h2>Verbruik</h2><span class="note" id="hUseNote"></span></div>
+      <div class="kpis compact" id="hUseKpis"></div>
+      <div class="card">
+        <div class="chart-box" style="height:260px"><canvas id="uchart" aria-label="Stroomverbruik per uur" role="img"></canvas></div>
+        <div class="legend-note"><span>Gemeten door de YouLess, per uur</span><span>kosten = verbruik × totaalprijs per uur</span></div>
+      </div>
+    </div>
+    <div class="section-h"><h2>Stroomprijzen</h2></div>
     <p class="note" id="hStatus" role="status"></p>
     <div class="kpis compact" id="hKpis"></div>
     <div class="card">
@@ -166,14 +175,6 @@ details.tbl summary{cursor:pointer;font-size:14px;color:var(--text2);margin:14px
         <span><i class="sw-key" id="keyRest"></i> overige uren</span>
         <span><i class="dash"></i> daggemiddelde</span>
         <span>omlijnd: huidig uur</span>
-      </div>
-    </div>
-    <div id="hUse" class="hidden">
-      <div class="section-h"><h2>Verbruik</h2><span class="note" id="hUseNote"></span></div>
-      <div class="kpis compact" id="hUseKpis"></div>
-      <div class="card">
-        <div class="chart-box" style="height:260px"><canvas id="uchart" aria-label="Stroomverbruik per uur" role="img"></canvas></div>
-        <div class="legend-note"><span>Gemeten door de YouLess, per uur</span><span>kosten = verbruik × totaalprijs per uur</span></div>
       </div>
     </div>
     <details class="tbl"><summary>Prijzen en verbruik per uur als tabel</summary>
@@ -1140,7 +1141,7 @@ function renderHours(){
   document.getElementById('keyRest').style.background = colRest;
   const max = Math.max(...ct.map(Math.abs));
   if (hchart) hchart.destroy();
-  if (typeof Chart === 'undefined') { document.querySelector('#hours .chart-box').innerHTML = '<p class="note">Grafiekbibliotheek kon niet laden (geen internet?). De tabel hieronder werkt wel.</p>'; }
+  if (typeof Chart === 'undefined') { document.getElementById('hKpis').nextElementSibling.querySelector('.chart-box').innerHTML = '<p class="note">Grafiekbibliotheek kon niet laden (geen internet?). De tabel hieronder werkt wel.</p>'; }
   else hchart = new Chart(document.getElementById('hchart'), {
     type: 'bar',
     data: {labels: rows.map(r => hhmm(r[0]).slice(0, 2)), datasets: [
