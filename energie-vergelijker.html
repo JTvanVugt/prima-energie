@@ -142,7 +142,7 @@ details.tbl summary{cursor:pointer;font-size:14px;color:var(--text2);margin:14px
       <li>Rechtermuisklik op het verzoek met de meetwaarden → <b>Kopiëren → Antwoord kopiëren</b>, en sla het op als <code>.json</code>.</li>
       <li>Herhaal voor warm tapwater, warmte, koeling en kWh. Eén HAR-bestand met alle verzoeken werkt ook.</li>
     </ol>
-    <p class="note">De verbruiksdata blijft in deze browser. Voor de weervergelijking haalt de pagina temperaturen op bij Open-Meteo voor de gekozen plaats (alleen de coördinaten van die plaats worden verstuurd).</p>
+    <p class="note">De verbruiksdata blijft in deze browser. Voor de weervergelijking haalt de pagina temperaturen op bij Open-Meteo voor De Bilt (alleen die coördinaten worden verstuurd).</p>
   </div>
 
   <section id="hours" class="hidden" aria-label="Verbruik en stroomprijzen per uur">
@@ -201,16 +201,6 @@ details.tbl summary{cursor:pointer;font-size:14px;color:var(--text2);margin:14px
         <select id="mFrom" aria-label="Van maand"></select> – <select id="mTo" aria-label="Tot en met maand"></select></div>
       <div class="ctl" id="smoothCtl"><label class="chk"><input type="checkbox" id="smooth"> 7-daags gemiddelde</label></div>
     </div>
-    <div class="controls">
-      <div class="ctl"><label class="cap">Weer</label><div class="seg" id="segCorr">
-        <button data-v="orig" title="De cijfers zoals gemeten">Origineel</button>
-        <button data-v="per" title="Verbruik gedeeld door het aantal graaddagen">Per graaddag</button>
-        <button data-v="norm" title="Verbruik omgerekend naar een normaal weerjaar (1991–2020)">Normaal weerjaar</button></div></div>
-      <div class="ctl"><label class="cap">Weer van</label>
-        <select id="place" aria-label="Plaats voor weerdata"></select>
-        <button class="btn small" id="btnWeather">Bijwerken</button></div>
-      <div class="ctl"><span class="note" id="weatherStatus"></span></div>
-    </div>
     <div class="ctl" style="margin-bottom:14px"><label class="cap">Jaren</label><div class="years" id="years"></div></div>
 
     <div class="kpis" id="kpis"></div>
@@ -227,13 +217,14 @@ details.tbl summary{cursor:pointer;font-size:14px;color:var(--text2);margin:14px
     <div class="card">
       <div class="chart-box" style="height:300px"><canvas id="wchart" aria-label="Weergrafiek per jaar" role="img"></canvas></div>
       <div class="legend-note"><span><i class="dash"></i> normaal (gemiddelde 1991–2020)</span>
-        <span>Weerdata: Open-Meteo (ERA5-heranalyse), daggemiddelde temperatuur</span></div>
+        <span>Weerdata: Open-Meteo (ERA5-heranalyse), daggemiddelde temperatuur</span>
+        <span id="weatherStatus"></span></div>
     </div>
 
     <div class="section-h"><h2 id="tblTitle">Per periode</h2>
       <button class="btn small" id="btnCsv">Exporteer CSV</button></div>
     <div class="tbl-wrap"><table id="tblPeriod"></table></div>
-    <p class="note">† = onvolledige periode (dagen ontbreken, bijv. lopende maand) · * = bevat door het portaal geschatte (geïnterpoleerde) dagen · ° = niet gecorrigeerd (te weinig graaddagen, bijv. zomer).</p>
+    <p class="note">† = onvolledige periode (dagen ontbreken, bijv. lopende maand) · * = bevat door het portaal geschatte (geïnterpoleerde) dagen.</p>
 
     <div class="section-h"><h2>Jaaroverzicht</h2></div>
     <div class="tbl-wrap" style="max-height:none"><table id="tblYears"></table></div>
@@ -475,16 +466,9 @@ function parseWeather(json){
 
 // ================= UI =================
 const LS_DATA = 'prima-energie-data-v1', LS_UI = 'prima-energie-ui-v1', LS_W = 'prima-energie-weer-v1';
-const PLACES = {
-  'De Bilt (KNMI)': [52.10, 5.18], 'Alkmaar': [52.63, 4.75], 'Almere': [52.37, 5.21], 'Amersfoort': [52.16, 5.39],
-  'Amsterdam': [52.37, 4.90], 'Apeldoorn': [52.21, 5.97], 'Arnhem': [51.98, 5.91], 'Breda': [51.59, 4.78],
-  'Den Haag': [52.08, 4.30], 'Den Helder': [52.96, 4.76], "'s-Hertogenbosch": [51.69, 5.30], 'Eindhoven': [51.44, 5.48],
-  'Enschede': [52.22, 6.89], 'Groningen': [53.22, 6.57], 'Haarlem': [52.38, 4.64], 'Leeuwarden': [53.20, 5.80],
-  'Leiden': [52.16, 4.49], 'Maastricht': [50.85, 5.69], 'Nijmegen': [51.84, 5.86], 'Rotterdam': [51.92, 4.48],
-  'Tilburg': [51.56, 5.09], 'Utrecht': [52.09, 5.12], 'Vlissingen': [51.44, 3.57], 'Zwolle': [52.52, 6.08],
-};
+const PLACE = {name: 'De Bilt (KNMI)', lat: 52.10, lon: 5.18}; // vaste plek voor de weerdata
 let SERIES = {};
-let UI = {series: null, level: 'month', mode: 'period', smooth: false, mFrom: 0, mTo: 11, years: null, corr: 'orig', place: 'De Bilt (KNMI)', view: 'overview', hBlock: 3};
+let UI = {series: null, level: 'month', mode: 'period', smooth: false, mFrom: 0, mTo: 11, years: null, view: 'overview', hBlock: 3};
 function lsGet(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(_) { return null; } }
 function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(_) { return false; } }
 function saveUI(){ lsSet(LS_UI, {...UI, years: UI.years ? [...UI.years] : null}); }
@@ -525,9 +509,8 @@ async function loadFiles(files){
 let weatherBusy = false, weatherErr = '';
 function isoDate(dn){ const [y, m, d] = dnToYMD(dn); return `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
 async function fetchWeather(){
-  const p = PLACES[UI.place] || PLACES['De Bilt (KNMI)'];
   const yesterday = localDn(Date.now()) - 1;
-  const q = `latitude=${p[0]}&longitude=${p[1]}&daily=temperature_2m_mean&timezone=Europe%2FAmsterdam`;
+  const q = `latitude=${PLACE.lat}&longitude=${PLACE.lon}&daily=temperature_2m_mean&timezone=Europe%2FAmsterdam`;
   weatherBusy = true; weatherErr = ''; renderWeatherStatus();
   try {
     const r = await fetch(`https://archive-api.open-meteo.com/v1/archive?${q}&start_date=${NORMAL_FROM}-01-01&end_date=${isoDate(yesterday)}`);
@@ -539,7 +522,7 @@ async function fetchWeather(){
       f.t.forEach((T, i) => { const dn = f.start + i, k = dn - w.start; if (dn <= yesterday && T != null && k >= 0 && w.t[k] == null) w.t[k] = T; });
     } catch(_) {}
     while (w.t.length && w.t[w.t.length - 1] == null) w.t.pop();
-    WEATHER = {place: UI.place, lat: p[0], lon: p[1], start: w.start, t: w.t, fetched: Date.now()};
+    WEATHER = {place: PLACE.name, lat: PLACE.lat, lon: PLACE.lon, start: w.start, t: w.t, fetched: Date.now()};
     NORM_CACHE = {};
     lsSet(LS_W, WEATHER);
   } catch (e) { weatherErr = e.message || String(e); }
@@ -548,7 +531,7 @@ async function fetchWeather(){
 }
 function ensureWeather(){
   if (weatherBusy || !Object.keys(SERIES).length) return;
-  const stale = !WEATHER || WEATHER.place !== UI.place || Date.now() - WEATHER.fetched > 12*3600e3;
+  const stale = !WEATHER || WEATHER.place !== PLACE.name || Date.now() - WEATHER.fetched > 12*3600e3;
   if (stale) fetchWeather();
 }
 function renderWeatherStatus(){
@@ -618,15 +601,11 @@ function initControls(){
   MONTH.forEach((m, i) => { mf.add(new Option(m, i)); mt.add(new Option(m, i)); });
   mf.onchange = () => { UI.mFrom = +mf.value; if (UI.mTo < UI.mFrom) UI.mTo = UI.mFrom; saveUI(); render(); };
   mt.onchange = () => { UI.mTo = +mt.value; if (UI.mFrom > UI.mTo) UI.mFrom = UI.mTo; saveUI(); render(); };
-  for (const [id, key] of [['segLevel','level'], ['segMode','mode'], ['segCorr','corr']])
+  for (const [id, key] of [['segLevel','level'], ['segMode','mode']])
     document.getElementById(id).onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; UI[key] = b.dataset.v; saveUI(); render(); };
   document.getElementById('segSeries').onclick = e => { const b = e.target.closest('button'); if (!b) return; UI.series = b.dataset.v; saveUI(); render(); };
   document.getElementById('smooth').onchange = e => { UI.smooth = e.target.checked; saveUI(); render(); };
   document.getElementById('years').onclick = e => { const b = e.target.closest('button'); if (!b) return; const y = +b.dataset.v; UI.years.has(y) ? UI.years.delete(y) : UI.years.add(y); saveUI(); render(); };
-  const pl = document.getElementById('place');
-  Object.keys(PLACES).forEach(n => pl.add(new Option(n, n)));
-  pl.onchange = () => { UI.place = pl.value; saveUI(); fetchWeather(); };
-  document.getElementById('btnWeather').onclick = () => fetchWeather();
   const fi = document.getElementById('file');
   document.getElementById('btnLoad').onclick = () => fi.click();
   fi.onchange = () => { loadFiles([...fi.files]); fi.value = ''; };
@@ -677,15 +656,16 @@ function kpiTile(label, s, a, b, note){
 }
 function renderKpis(s){
   const L = lastDn(s), [Y, M, D] = dnToYMD(L);
-  let lm = M, ly = Y; if (D !== dim(Y, M)) { lm--; if (!lm) { lm = 12; ly--; } }
-  const ma = ymdToDn(ly, lm, 1), mb = ymdToDn(ly, lm, dim(ly, lm));
-  const hist = [];
-  for (let y = ly - 1; y >= dnToYMD(s.start)[0]; y--) { const r = sumRange(s, ymdToDn(y, lm, 1), ymdToDn(y, lm, dim(y, lm))); if (r.n === r.days) hist.push(r.sum); }
-  const cm = sumRange(s, ma, mb).sum, avg = hist.length ? hist.reduce((x, y) => x + y, 0) / hist.length : null;
+  const ma = ymdToDn(Y, M, 1), [ty, tm] = dnToYMD(localDn(Date.now()));
+  // op de 1e van de maand loopt de data nog t/m de vorige maand: noem die dan bij naam
+  const mLabel = Y === ty && M === tm ? `Deze maand t/m ${fmtDate(L)}` : `${MONTH[M-1][0].toUpperCase() + MONTH[M-1].slice(1)} ${Y} t/m ${D} ${MON[M-1]}`;
+  const hist = []; // dezelfde dagen van de maand in eerdere jaren
+  for (let y = Y - 1; y >= dnToYMD(s.start)[0]; y--) { const r = sumRange(s, ymdToDn(y, M, 1), ymdToDn(y, M, Math.min(D, dim(y, M)))); if (r.n === r.days) hist.push(r.sum); }
+  const cm = sumRange(s, ma, L).sum, avg = hist.length ? hist.reduce((x, y) => x + y, 0) / hist.length : null;
   const note = avg != null ? `Gemiddelde ${hist.length} eerdere jaren: ${fmt(avg, decFor(avg/10))} · <span class="delta">${fmtPct(pct(cm, avg))}</span>` : '';
   document.getElementById('kpis').innerHTML =
     kpiTile(`Dit jaar t/m ${fmtDate(L)}`, s, ymdToDn(Y, 1, 1), L) +
-    kpiTile(`${MONTH[lm-1][0].toUpperCase() + MONTH[lm-1].slice(1)} ${ly}`, s, ma, mb, note) +
+    kpiTile(mLabel, s, ma, L, note) +
     kpiTile('Laatste 30 dagen', s, L - 29, L) +
     kpiTile('Laatste 7 dagen', s, L - 6, L);
 }
@@ -728,12 +708,9 @@ function render(){
   const metric = weatherMetric(s.key);
   const hasW = !!(metric && WEATHER);
   const wOK = hasW && canCorrect(s.key);
-  const corr = wOK ? UI.corr : 'orig';
 
   document.getElementById('segSeries').innerHTML = sortedKeys().map(k => `<button data-v="${esc(k)}">${esc(SERIES[k].name)}</button>`).join('');
-  setSeg('segSeries', UI.series); setSeg('segLevel', UI.level); setSeg('segMode', UI.mode); setSeg('segCorr', corr);
-  document.querySelectorAll('#segCorr button').forEach(b => { b.disabled = b.dataset.v !== 'orig' && !wOK; b.title = b.disabled ? (!metric ? 'Weercorrectie is alleen zinvol voor warmte' : !canCorrect(s.key) ? 'Koeling hangt in deze data maar zwak samen met het weer (vooral met gebruik); omrekenen zou misleidend zijn' : 'Nog geen weerdata') : b.title; });
-  document.getElementById('place').value = UI.place;
+  setSeg('segSeries', UI.series); setSeg('segLevel', UI.level); setSeg('segMode', UI.mode);
   document.getElementById('mFrom').value = UI.mFrom; document.getElementById('mTo').value = UI.mTo;
   document.getElementById('smooth').checked = UI.smooth;
   document.getElementById('smoothCtl').classList.toggle('hidden', UI.level !== 'day');
@@ -756,33 +733,24 @@ function render(){
     thr = 0.05 * Math.max(0, ...norm.filter(v => v != null));
   }
   const series = sel.map(y => {
-    const o = agg[y], ow = aggW && aggW[y];
-    const nc = [];
-    let vals = slots.map(k => {
-      const u = o ? o.sum[k] : null;
-      if (u == null || corr === 'orig') { nc.push(false); return u; }
-      const dd = ow ? ow.sum[k] : null;
-      if (dd == null || dd < thr) { nc.push(corr === 'norm'); return corr === 'per' ? null : u; }
-      nc.push(false);
-      return corr === 'per' ? u / dd : u * norm[k] / dd;
-    });
+    const o = agg[y];
+    let vals = slots.map(k => o ? o.sum[k] : null);
     const part = slots.map(k => o ? !!o.partial[k] : false);
     const est = slots.map(k => o ? o.est[k] > 0 : false);
     if (cum) { let run = 0; vals = vals.map(v => v == null ? null : (run += v)); }
-    return {y, vals, part, est, nc};
+    return {y, vals, part, est};
   });
   let max = 0; series.forEach(r => r.vals.forEach(v => { if (v != null && v > max) max = v; }));
   const dec = decFor(max);
   const tiny = v => v == null || Math.abs(v) < 0.02 * max; // verwaarloosbaar t.o.v. de grootste waarde
-  const unit = corr === 'per' ? `${s.unit} per ${metric === 'cdd' ? 'koelgraaddag' : 'graaddag'}` : s.unit;
-  const corrLabel = corr === 'per' ? ' · per graaddag' : corr === 'norm' ? ' · omgerekend naar normaal weerjaar' : '';
+  const unit = s.unit;
 
   // hoofdgrafiek
   const isBar = level === 'month' && !cum;
   const surface = css('--surface');
   const datasets = series.map(r => {
     const c = yearColor(r.y);
-    const base = {label: String(r.y), data: r.vals, _part: r.part, _est: r.est, _nc: r.nc, borderColor: c, backgroundColor: c};
+    const base = {label: String(r.y), data: r.vals, _part: r.part, _est: r.est, borderColor: c, backgroundColor: c};
     if (isBar) return {...base, backgroundColor: r.vals.map((v, i) => r.part[i] ? alpha(c, .4) : c), borderRadius: 4, borderSkipped: 'start', categoryPercentage: .82, barPercentage: .92};
     return {...base, borderWidth: 2, pointRadius: level === 'month' ? 3 : 0, pointHoverRadius: 5, pointHoverBorderColor: surface, pointHoverBorderWidth: 2, tension: .2, spanGaps: level === 'day', // overbrugt 29 feb
       segment: {borderDash: ctx => (r.part[ctx.p0DataIndex] || r.part[ctx.p1DataIndex]) ? [5, 4] : undefined}};
@@ -798,8 +766,8 @@ function render(){
       plugins: {
         legend: legendOpts(),
         tooltip: tooltipOpts({
-          title: items => items.length ? slotLabel(level, slots[items[0].dataIndex], true) + (cum ? ' (cumulatief)' : '') + corrLabel : '',
-          label: it => { const d = it.dataset, i = it.dataIndex; return `${d.label}: ${fmt(it.raw, dec)} ${unit}${d._part[i] ? ' (onvolledig)' : d._nc[i] ? ' (niet gecorrigeerd)' : d._est[i] ? ' (deels geschat)' : ''}`; },
+          title: items => items.length ? slotLabel(level, slots[items[0].dataIndex], true) + (cum ? ' (cumulatief)' : '') : '',
+          label: it => { const d = it.dataset, i = it.dataIndex; return `${d.label}: ${fmt(it.raw, dec)} ${unit}${d._part[i] ? ' (onvolledig)' : d._est[i] ? ' (deels geschat)' : ''}`; },
           footer: items => { const v = items.filter(i => i.raw != null); if (v.length < 2) return ''; return `${v[0].dataset.label} t.o.v. ${v[1].dataset.label}: ${fmtPct(pct(v[0].raw, v[1].raw))}`; }
         })
       },
@@ -811,21 +779,20 @@ function render(){
 
   // tabel per periode
   const lvlName = {day: 'dag', week: 'week', month: 'maand'}[level];
-  document.getElementById('tblTitle').textContent = `Per ${lvlName}${cum ? ' (cumulatief)' : ''}${smooth ? ' (7-daags gemiddelde)' : ''}${corrLabel} · ${unit}`;
+  document.getElementById('tblTitle').textContent = `Per ${lvlName}${cum ? ' (cumulatief)' : ''}${smooth ? ' (7-daags gemiddelde)' : ''} · ${unit}`;
   const showDelta = series.length >= 2;
-  const showW = hasW && corr === 'orig';
-  const wvals = showW ? series.map(r => slots.map(k => aggW[r.y] ? aggW[r.y].sum[k] : null)) : null;
+  const wvals = hasW ? series.map(r => slots.map(k => aggW[r.y] ? aggW[r.y].sum[k] : null)) : null;
   let h = `<thead><tr><th>${level === 'day' ? 'Dag' : level === 'week' ? 'Week' : 'Maand'}</th>${series.map(r => `<th>${r.y}</th>`).join('')}${showDelta ? `<th>${series[0].y} t.o.v. ${series[1].y}</th>` : ''}`;
-  if (showW) h += series.map(r => `<th>${METRIC[metric].name} ${r.y}</th>`).join('') + `<th>Normaal</th>` + (showDelta && wOK ? `<th>Gecorrigeerd ${series[0].y} t.o.v. ${series[1].y}</th>` : '');
+  if (hasW) h += series.map(r => `<th>${METRIC[metric].name} ${r.y}</th>`).join('') + `<th>Normaal</th>` + (showDelta && wOK ? `<th>Gecorrigeerd ${series[0].y} t.o.v. ${series[1].y}</th>` : '');
   h += '</tr></thead><tbody>';
-  const csv = [[lvlName, ...series.map(r => r.y), ...(showW ? [...series.map(r => `${METRIC[metric].name} ${r.y}`), 'Normaal'] : [])].join(';')];
+  const csv = [[lvlName, ...series.map(r => r.y), ...(hasW ? [...series.map(r => `${METRIC[metric].name} ${r.y}`), 'Normaal'] : [])].join(';')];
   const c6 = v => v == null ? '' : String(+v.toFixed(6)).replace('.', ',');
   slots.forEach((k, i) => {
-    h += `<tr><td>${slotLabel(level, k, true)}</td>` + series.map(r => `<td class="${r.part[i] ? 'part' : ''}">${fmt(r.vals[i], dec)}${r.vals[i] == null ? '' : r.part[i] ? '†' : r.nc[i] ? '°' : r.est[i] ? '*' : ''}</td>`).join('');
+    h += `<tr><td>${slotLabel(level, k, true)}</td>` + series.map(r => `<td class="${r.part[i] ? 'part' : ''}">${fmt(r.vals[i], dec)}${r.vals[i] == null ? '' : r.part[i] ? '†' : r.est[i] ? '*' : ''}</td>`).join('');
     const skipD = showDelta && (series[0].part[i] || series[1].part[i] || (tiny(series[0].vals[i]) && tiny(series[1].vals[i])));
     if (showDelta) h += `<td>${fmtPct(skipD ? null : pct(series[0].vals[i], series[1].vals[i]))}</td>`;
     let row = [slotLabel(level, k, true), ...series.map(r => c6(r.vals[i]))];
-    if (showW) {
+    if (hasW) {
       h += wvals.map(w => `<td>${fmt(w[i], 0)}</td>`).join('') + `<td>${fmt(norm[k], 0)}</td>`;
       if (showDelta && wOK) {
         const [a, b] = [0, 1].map(j => series[j].part[i] || !wvals[j][i] || wvals[j][i] < thr || cum ? null : series[j].vals[i] / wvals[j][i]);
@@ -836,13 +803,13 @@ function render(){
     h += '</tr>';
     csv.push(row.join(';'));
   });
-  if (!cum && level !== 'day' && corr !== 'per') {
+  if (!cum && level !== 'day') {
     h += `<tr><td><b>Totaal selectie</b></td>` + series.map(r => `<td><b>${fmt(r.vals.reduce((a, v) => a + (v || 0), 0), dec)}</b></td>`).join('') + (showDelta ? '<td></td>' : '');
-    if (showW) h += wvals.map(w => `<td><b>${fmt(w.reduce((a, v) => a + (v || 0), 0), 0)}</b></td>`).join('') + `<td><b>${fmt(slots.reduce((a, k) => a + (norm[k] || 0), 0), 0)}</b></td>` + (showDelta && wOK ? '<td></td>' : '');
+    if (hasW) h += wvals.map(w => `<td><b>${fmt(w.reduce((a, v) => a + (v || 0), 0), 0)}</b></td>`).join('') + `<td><b>${fmt(slots.reduce((a, k) => a + (norm[k] || 0), 0), 0)}</b></td>` + (showDelta && wOK ? '<td></td>' : '');
     h += '</tr>';
   }
   document.getElementById('tblPeriod').innerHTML = h + '</tbody>';
-  lastTable = {csv: csv.join('\n'), name: `${s.key}_${level}${cum ? '_cumulatief' : ''}${corr !== 'orig' ? '_' + corr : ''}.csv`};
+  lastTable = {csv: csv.join('\n'), name: `${s.key}_${level}${cum ? '_cumulatief' : ''}.csv`};
 
   renderYearTable(s, ys, metric, wOK);
 }
@@ -1247,7 +1214,7 @@ function init(){
   const d = lsGet(LS_DATA); if (d && typeof d === 'object') SERIES = d;
   if (window.PRIMA_DATA) { try { addSeries(extractParams(window.PRIMA_DATA)); } catch (e) { console.warn('data.js kon niet worden gelezen', e); } }
   const u = lsGet(LS_UI); if (u) { UI = {...UI, ...u, years: u.years ? new Set(u.years) : null}; }
-  if (!PLACES[UI.place]) UI.place = 'De Bilt (KNMI)';
+  delete UI.corr; delete UI.place; // instellingen uit een oudere versie
   if (location.hash === '#uur') UI.view = 'hours'; else if (location.hash === '#overzicht') UI.view = 'overview';
   const w = lsGet(LS_W); if (w && Array.isArray(w.t)) WEATHER = w;
   initControls();
