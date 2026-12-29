@@ -213,18 +213,11 @@ details.tbl summary{cursor:pointer;font-size:14px;color:var(--text2);margin:14px
       </div>
     </div>
 
-    <div class="section-h"><h2 id="wTitle">Weer</h2><span class="note" id="wNote"></span></div>
-    <div class="card">
-      <div class="chart-box" style="height:300px"><canvas id="wchart" aria-label="Weergrafiek per jaar" role="img"></canvas></div>
-      <div class="legend-note"><span><i class="dash"></i> normaal (gemiddelde 1991–2020)</span>
-        <span>Weerdata: Open-Meteo (ERA5-heranalyse), daggemiddelde temperatuur</span>
-        <span id="weatherStatus"></span></div>
-    </div>
-
     <div class="section-h"><h2 id="tblTitle">Per periode</h2>
       <button class="btn small" id="btnCsv">Exporteer CSV</button></div>
     <div class="tbl-wrap"><table id="tblPeriod"></table></div>
     <p class="note">† = onvolledige periode (dagen ontbreken, bijv. lopende maand) · * = bevat door het portaal geschatte (geïnterpoleerde) dagen.</p>
+    <p class="note" id="weatherStatus"></p>
 
     <div class="section-h"><h2>Jaaroverzicht</h2></div>
     <div class="tbl-wrap" style="max-height:none"><table id="tblYears"></table></div>
@@ -535,10 +528,11 @@ function ensureWeather(){
   if (stale) fetchWeather();
 }
 function renderWeatherStatus(){
-  const el = document.getElementById('weatherStatus'); if (!el) return;
+  const el = document.getElementById('weatherStatus'), s = curSeries();
+  el.classList.toggle('hidden', !(s && weatherMetric(s.key))); // alleen waar graaddagen getoond worden
   if (weatherBusy) el.textContent = 'Weerdata ophalen…';
   else if (weatherErr) el.textContent = `Weerdata ophalen mislukt: ${weatherErr}${WEATHER ? ' (oude data wordt gebruikt)' : ''}`;
-  else if (WEATHER) el.textContent = `Weer: ${WEATHER.place}, ${fmtDate(WEATHER.start)} t/m ${fmtDate(WEATHER.start + WEATHER.t.length - 1)}`;
+  else if (WEATHER) el.textContent = `Graaddagen: weer in ${WEATHER.place} t/m ${fmtDate(WEATHER.start + WEATHER.t.length - 1)}, via Open-Meteo (ERA5). Normaal = gemiddelde ${NORMAL_FROM}–${NORMAL_TO}.`;
   else el.textContent = 'Nog geen weerdata';
 }
 
@@ -671,7 +665,7 @@ function renderKpis(s){
 }
 
 // ---- grafieken + tabellen ----
-let chart = null, wchart = null, lastTable = null;
+let chart = null, lastTable = null;
 function axisOpts(max, unit, zero){
   return {
     x: {grid: {display: false}, border: {color: css('--border')}, ticks: {color: css('--muted'), maxRotation: 0, autoSkip: true, maxTicksLimit: 13}},
@@ -696,12 +690,12 @@ function render(){
   }
   if (hchart) { hchart.destroy(); hchart = null; }
   if (uchart) { uchart.destroy(); uchart = null; }
-  renderWeatherStatus();
   const has = Object.keys(SERIES).length > 0;
   document.getElementById('empty').classList.toggle('hidden', has);
   document.getElementById('app').classList.toggle('hidden', !has);
-  if (!has) { if (chart) { chart.destroy(); chart = null; } if (wchart) { wchart.destroy(); wchart = null; } return; }
+  if (!has) { if (chart) { chart.destroy(); chart = null; } return; }
   if (!SERIES[UI.series]) UI.series = sortedKeys()[0];
+  renderWeatherStatus();
   const s = curSeries();
   const ys = allYears();
   if (!UI.years) UI.years = new Set(ys.slice(0, 3));
@@ -775,8 +769,6 @@ function render(){
     }
   });
 
-  renderWeatherChart(s, level, slots, sel, cum, smooth);
-
   // tabel per periode
   const lvlName = {day: 'dag', week: 'week', month: 'maand'}[level];
   document.getElementById('tblTitle').textContent = `Per ${lvlName}${cum ? ' (cumulatief)' : ''}${smooth ? ' (7-daags gemiddelde)' : ''} · ${unit}`;
@@ -812,46 +804,6 @@ function render(){
   lastTable = {csv: csv.join('\n'), name: `${s.key}_${level}${cum ? '_cumulatief' : ''}.csv`};
 
   renderYearTable(s, ys, metric, wOK);
-}
-
-function renderWeatherChart(s, level, slots, sel, cum, smooth){
-  const metric = weatherMetric(s.key) || 'temp', M = METRIC[metric];
-  document.getElementById('wTitle').textContent = `Weer · ${M.long}`;
-  document.getElementById('wNote').textContent = metric === 'temp' ? 'Voor dit onderdeel wordt niet voor het weer gecorrigeerd; de temperatuur staat er ter informatie bij.'
-    : metric === 'cdd' ? 'Meer koelgraaddagen = warmer. Ter informatie: koeling hangt in deze data vooral af van gebruik, daarom geen correctie.'
-    : 'Meer graaddagen = kouder = meer warmtevraag. Geteld over dezelfde dagen als het verbruik.';
-  if (wchart) { wchart.destroy(); wchart = null; }
-  const box = document.getElementById('wchart');
-  if (!WEATHER || typeof Chart === 'undefined') { box.getContext('2d').clearRect(0, 0, box.width, box.height); return; }
-  const agg = aggregate(clipW(s, metric), level, smooth);
-  const nrm = normalSlots(metric, level, smooth);
-  const useCum = cum && M.sum;
-  const run = arr => { let r = 0; return arr.map(v => v == null ? null : (r += v)); };
-  const sets = sel.map(y => { const v = slots.map(k => slotValue(agg[y], k, metric)); const part = slots.map(k => !!(agg[y] && agg[y].partial[k])); return {y, part, v: useCum ? run(v) : v}; });
-  const nv = useCum ? run(slots.map(k => nrm[k])) : slots.map(k => nrm[k]);
-  let max = 0; [...sets.map(x => x.v), nv].forEach(a => a.forEach(v => { if (v != null && Math.abs(v) > max) max = Math.abs(v); }));
-  const isBar = level === 'month' && !useCum && M.sum;
-  const surface = css('--surface'), muted = css('--muted');
-  const datasets = sets.map(x => { const c = yearColor(x.y);
-    return isBar ? {label: String(x.y), data: x.v, backgroundColor: x.v.map((v, i) => x.part[i] ? alpha(c, .4) : c), borderRadius: 4, borderSkipped: 'start', categoryPercentage: .82, barPercentage: .92, order: 2}
-                 : {label: String(x.y), data: x.v, borderColor: c, backgroundColor: c, borderWidth: 2, pointRadius: level === 'month' ? 3 : 0, pointHoverRadius: 5, pointHoverBorderColor: surface, pointHoverBorderWidth: 2, tension: .2, spanGaps: level === 'day', order: 2,
-                    segment: {borderDash: ctx => (x.part[ctx.p0DataIndex] || x.part[ctx.p1DataIndex]) ? [5, 4] : undefined}}; });
-  datasets.push({type: 'line', label: `Normaal ${NORMAL_FROM}–${NORMAL_TO}`, data: nv, borderColor: muted, backgroundColor: muted, borderWidth: 2, borderDash: [6, 4], pointRadius: 0, pointHoverRadius: 4, tension: .2, spanGaps: true, order: 1});
-  const dec = metric === 'temp' ? 1 : decFor(max);
-  wchart = new Chart(box, {
-    type: isBar ? 'bar' : 'line',
-    data: {labels: slots.map(k => slotLabel(level, k)), datasets},
-    options: {
-      responsive: true, maintainAspectRatio: false, animation: false,
-      interaction: {mode: 'index', intersect: false},
-      plugins: {legend: legendOpts(), tooltip: tooltipOpts({
-        title: items => items.length ? slotLabel(level, slots[items[0].dataIndex], true) + (useCum ? ' (cumulatief)' : '') : '',
-        label: it => `${it.dataset.label}: ${fmt(it.raw, dec)} ${M.unit}`,
-        footer: items => { const v = items.filter(i => i.raw != null && !/^Normaal/.test(i.dataset.label)); const n = items.find(i => /^Normaal/.test(i.dataset.label)); if (!v.length || !n || metric === 'temp') return ''; return `${v[0].dataset.label} t.o.v. normaal: ${fmtPct(pct(v[0].raw, n.raw))}`; }
-      })},
-      scales: axisOpts(max, M.unit, metric !== 'temp')
-    }
-  });
 }
 
 function renderYearTable(s, ys, metric, wOK){
