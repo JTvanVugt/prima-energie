@@ -111,7 +111,7 @@ details.tbl summary{cursor:pointer;font-size:14px;color:var(--text2);margin:14px
   <header>
     <div>
       <h1>Energieverbruik vergelijken</h1>
-      <p class="sub">Data uit het Prima Energie-portaal</p>
+      <p class="sub" id="sub">Data uit het Prima Energie-portaal</p>
     </div>
     <div class="hdr-right">
       <div id="freshness" class="fresh hidden" role="status"></div>
@@ -560,9 +560,29 @@ function renderWeatherStatus(){
 }
 
 // ---- actualiteit van de data ----
-const STALE_HOURS = 48;
+const STALE_HOURS = 48, STALE_USE_HOURS = 24;
+// Per uur: t/m welk uur de YouLess-data loopt (het portaal speelt daar geen rol)
+function renderUseFreshness(el){
+  const u = hourData();
+  let i = u ? u.wh.length - 1 : -1;
+  while (i >= 0 && u.wh[i] == null) i--;
+  if (i < 0) { el.classList.add('hidden'); return; }
+  const step = u.dt || 3600, start = (u.t0 + i * step) * 1000, end = start + step * 1000;
+  const ageH = (Date.now() - end) / 3600e3, stale = ageH > STALE_USE_HOURS;
+  const [, m, d] = dnToYMD(localDn(start)), till = hhmm(end);
+  const gen = window.PRIMA_DATA.generated ? new Date(window.PRIMA_DATA.generated) : null;
+  const txt = `YouLess gemeten t/m <b>${d} ${MON[m-1]}, ${till === '00:00' ? '24:00' : till}</b>` +
+    (gen ? ` · pagina bijgewerkt ${esc(gen.toLocaleString('nl-NL', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}))}` : '');
+  el.innerHTML = stale ? `⚠ <b>Verouderd</b> (${Math.floor(ageH)} uur) · ${txt}` : `✓ ${txt}`;
+  el.title = stale ? 'Er komt al even geen nieuwe uurdata binnen. Kijk in youless.log op de NAS en bij Actions op GitHub.' : '';
+  el.classList.toggle('stale', stale);
+  el.classList.remove('hidden');
+}
 function renderFreshness(){
-  const el = document.getElementById('freshness');
+  const el = document.getElementById('freshness'), hv = UI.view === 'hours';
+  document.getElementById('sub').textContent = !hv ? 'Data uit het Prima Energie-portaal'
+    : hourData() ? 'Verbruik gemeten door de YouLess, prijzen van EnergyZero' : 'Stroomprijzen van EnergyZero';
+  if (hv) { renderUseFreshness(el); return; }
   const keys = Object.keys(SERIES);
   if (!keys.length) { el.classList.add('hidden'); return; }
   const lastMeas = Math.max(...keys.map(k => lastDn(SERIES[k])));
@@ -577,7 +597,7 @@ function renderFreshness(){
   const [, m, d] = dnToYMD(lastMeas);
   const when = x => esc(x.toLocaleString('nl-NL', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}));
   const meas = `meting t/m ${d} ${MON[m-1]}`;
-  let txt = portal ? `Portaal uitgelezen <b>${when(portal)}</b> · ${meas}${gen ? ` · pagina bijgewerkt ${when(gen)}` : ''}`
+  let txt = portal ? `Portaal uitgelezen <b>${when(portal)}</b> · ${meas}`
     : gen ? `Bijgewerkt <b>${when(gen)}</b> · ${meas}` : `Handmatig geladen · ${meas}`;
   if (stale) {
     const days = read && ageH > STALE_HOURS ? Math.floor(ageH / 24) : today - lastMeas;
@@ -689,8 +709,9 @@ function render(){
   const hv = UI.view === 'hours';
   setSeg('segView', hv ? 'hours' : 'overview');
   document.getElementById('hours').classList.toggle('hidden', !hv);
+  renderFreshness();
   if (hv) {
-    for (const id of ['empty', 'app', 'freshness']) document.getElementById(id).classList.add('hidden');
+    for (const id of ['empty', 'app']) document.getElementById(id).classList.add('hidden');
     renderHours(); return;
   }
   if (hchart) { hchart.destroy(); hchart = null; }
@@ -718,7 +739,6 @@ function render(){
   document.getElementById('smoothCtl').classList.toggle('hidden', UI.level !== 'day');
   document.getElementById('years').innerHTML = ys.map(y => `<button class="chip" data-v="${y}" aria-pressed="${UI.years.has(y)}" style="--c:${yearColor(y)}"><span class="sw"></span>${y}</button>`).join('');
   document.getElementById('dataRange').textContent = `Data van ${fmtDate(s.start)} t/m ${fmtDate(lastDn(s))} · ${s.est.reduce((a, b) => a + b, 0)} geschatte dagen`;
-  renderFreshness();
   document.getElementById('seriesList').textContent = (window.PRIMA_DATA && window.PRIMA_DATA.generated ? `Automatisch opgehaald op ${new Date(window.PRIMA_DATA.portaal || window.PRIMA_DATA.generated).toLocaleString('nl-NL', {dateStyle: 'long', timeStyle: 'short'})} · ` : '') + 'Geladen: ' + sortedKeys().map(k => `${SERIES[k].name} (${SERIES[k].title}, ${fmtDate(lastDn(SERIES[k]))})`).join(' · ');
 
   renderKpis(s);
