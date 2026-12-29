@@ -532,7 +532,7 @@ function renderWeatherStatus(){
   el.classList.toggle('hidden', !(s && weatherMetric(s.key))); // alleen waar graaddagen getoond worden
   if (weatherBusy) el.textContent = 'Weerdata ophalen…';
   else if (weatherErr) el.textContent = `Weerdata ophalen mislukt: ${weatherErr}${WEATHER ? ' (oude data wordt gebruikt)' : ''}`;
-  else if (WEATHER) el.textContent = `Graaddagen: weer in ${WEATHER.place} t/m ${fmtDate(WEATHER.start + WEATHER.t.length - 1)}, via Open-Meteo (ERA5). Normaal = gemiddelde ${NORMAL_FROM}–${NORMAL_TO}.`;
+  else if (WEATHER) el.textContent = `Graaddagen: weer in ${WEATHER.place} t/m ${fmtDate(WEATHER.start + WEATHER.t.length - 1)}, via Open-Meteo (ERA5).${s && canCorrect(s.key) ? ` Normaal weerjaar = gemiddelde ${NORMAL_FROM}–${NORMAL_TO}.` : ''}`;
   else el.textContent = 'Nog geen weerdata';
 }
 
@@ -773,31 +773,28 @@ function render(){
   const lvlName = {day: 'dag', week: 'week', month: 'maand'}[level];
   document.getElementById('tblTitle').textContent = `Per ${lvlName}${cum ? ' (cumulatief)' : ''}${smooth ? ' (7-daags gemiddelde)' : ''} · ${unit}`;
   const showDelta = series.length >= 2;
-  const wvals = hasW ? series.map(r => slots.map(k => aggW[r.y] ? aggW[r.y].sum[k] : null)) : null;
+  const wvals = wOK ? series.map(r => slots.map(k => aggW[r.y] ? aggW[r.y].sum[k] : null)) : null;
   let h = `<thead><tr><th>${level === 'day' ? 'Dag' : level === 'week' ? 'Week' : 'Maand'}</th>${series.map(r => `<th>${r.y}</th>`).join('')}${showDelta ? `<th>${series[0].y} t.o.v. ${series[1].y}</th>` : ''}`;
-  if (hasW) h += series.map(r => `<th>${METRIC[metric].name} ${r.y}</th>`).join('') + `<th>Normaal</th>` + (showDelta && wOK ? `<th>Gecorrigeerd ${series[0].y} t.o.v. ${series[1].y}</th>` : '');
+  const showC = showDelta && wOK; // verschil gecorrigeerd voor het weer
+  if (showC) h += `<th>Gecorrigeerd ${series[0].y} t.o.v. ${series[1].y}</th>`;
   h += '</tr></thead><tbody>';
-  const csv = [[lvlName, ...series.map(r => r.y), ...(hasW ? [...series.map(r => `${METRIC[metric].name} ${r.y}`), 'Normaal'] : [])].join(';')];
+  const csv = [[lvlName, ...series.map(r => r.y)].join(';')];
   const c6 = v => v == null ? '' : String(+v.toFixed(6)).replace('.', ',');
   slots.forEach((k, i) => {
     h += `<tr><td>${slotLabel(level, k, true)}</td>` + series.map(r => `<td class="${r.part[i] ? 'part' : ''}">${fmt(r.vals[i], dec)}${r.vals[i] == null ? '' : r.part[i] ? '†' : r.est[i] ? '*' : ''}</td>`).join('');
     const skipD = showDelta && (series[0].part[i] || series[1].part[i] || (tiny(series[0].vals[i]) && tiny(series[1].vals[i])));
     if (showDelta) h += `<td>${fmtPct(skipD ? null : pct(series[0].vals[i], series[1].vals[i]))}</td>`;
-    let row = [slotLabel(level, k, true), ...series.map(r => c6(r.vals[i]))];
-    if (hasW) {
-      h += wvals.map(w => `<td>${fmt(w[i], 0)}</td>`).join('') + `<td>${fmt(norm[k], 0)}</td>`;
-      if (showDelta && wOK) {
-        const [a, b] = [0, 1].map(j => series[j].part[i] || !wvals[j][i] || wvals[j][i] < thr || cum ? null : series[j].vals[i] / wvals[j][i]);
-        h += `<td>${fmtPct(skipD ? null : pct(a, b))}</td>`;
-      }
-      row.push(...wvals.map(w => c6(w[i])), c6(norm[k]));
+    const row = [slotLabel(level, k, true), ...series.map(r => c6(r.vals[i]))];
+    if (showC) {
+      const [a, b] = [0, 1].map(j => series[j].part[i] || !wvals[j][i] || wvals[j][i] < thr || cum ? null : series[j].vals[i] / wvals[j][i]);
+      h += `<td>${fmtPct(skipD ? null : pct(a, b))}</td>`;
     }
     h += '</tr>';
     csv.push(row.join(';'));
   });
   if (!cum && level !== 'day') {
     h += `<tr><td><b>Totaal selectie</b></td>` + series.map(r => `<td><b>${fmt(r.vals.reduce((a, v) => a + (v || 0), 0), dec)}</b></td>`).join('') + (showDelta ? '<td></td>' : '');
-    if (hasW) h += wvals.map(w => `<td><b>${fmt(w.reduce((a, v) => a + (v || 0), 0), 0)}</b></td>`).join('') + `<td><b>${fmt(slots.reduce((a, k) => a + (norm[k] || 0), 0), 0)}</b></td>` + (showDelta && wOK ? '<td></td>' : '');
+    if (showC) h += '<td></td>';
     h += '</tr>';
   }
   document.getElementById('tblPeriod').innerHTML = h + '</tbody>';
@@ -816,9 +813,8 @@ function renderYearTable(s, ys, metric, wOK){
     return r;
   });
   const ydec = decFor(Math.max(...rows.map(r => r.tot.sum)) / 10);
-  const M = wOK ? METRIC[metric] : null;
   let t = `<thead><tr><th>Jaar</th><th>Totaal (${esc(unit)})</th><th>Dagen met data</th><th>Geschat</th>`;
-  if (wOK) t += `<th>${M.name}</th><th>Normaal</th><th>Normaal weerjaar (${esc(unit)})</th>`;
+  if (wOK) t += `<th>Normaal weerjaar (${esc(unit)})</th>`;
   t += `<th>1 jan t/m ${LD} ${MON[LM-1]}</th><th>t.o.v. vorig jaar</th>${wOK ? '<th>Gecorrigeerd t.o.v. vorig jaar</th>' : ''}</tr></thead><tbody>`;
   rows.forEach((r, i) => {
     const prev = rows[i+1];
@@ -829,7 +825,7 @@ function renderYearTable(s, ys, metric, wOK){
       <td>${r.tot.n} / ${r.full}</td><td>${r.tot.est || ''}</td>`;
     if (wOK) {
       const okW = r.w.dd > 0.15 * r.w.norm && r.w.n > 0;
-      t += `<td>${fmt(r.w.dd, 0)}</td><td>${fmt(r.w.norm, 0)}</td><td class="${incomplete ? 'part' : ''}">${okW ? fmt(r.tot.sum * r.w.norm / r.w.dd, ydec) + (incomplete ? '†' : '') : '–'}</td>`;
+      t += `<td class="${incomplete ? 'part' : ''}">${okW ? fmt(r.tot.sum * r.w.norm / r.w.dd, ydec) + (incomplete ? '†' : '') : '–'}</td>`;
     }
     t += `<td class="${ok ? '' : 'part'}">${ok ? fmt(r.ytd.sum, ydec) : '–'}</td><td>${ok && pok ? fmtPct(pct(r.ytd.sum, prev.ytd.sum)) : '–'}</td>`;
     if (wOK) t += `<td>${ok && pok && r.wy.dd && prev.wy.dd ? fmtPct(pct(r.ytd.sum / r.wy.dd, prev.ytd.sum / prev.wy.dd)) : '–'}</td>`;
