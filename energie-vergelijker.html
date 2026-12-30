@@ -684,6 +684,12 @@ function costTile(s){
   return `<div class="card kpi"><div class="lbl">${label}</div><div class="val">${euro(cost)}</div>
     <div class="cmp">${q > 0 ? `${fmt(q, 3)} GJ × ${euro((c.k_warmte + c.k_tapwater) / (c.warmte + c.tapwater))}<br>` : ''}Warmte, tapwater en vaste kosten samen: <span class="delta">${euro(c.totaal)}</span></div></div>`;
 }
+// regels voor het informatieschermpje van de maandgrafiek: kosten van maand m in de gekozen jaren
+function costLines(s, years, m){
+  return costMonths(s).filter(c => c.m === m && years.includes(c.y)).reverse().flatMap(c => [
+    '', `Kosten ${MONTH[m-1]} ${c.y}${c.vol ? '' : ` (t/m ${dnToYMD(c.last)[2]} ${MON[m-1]})`}`,
+    `${s.name}: ${euro(c['k_' + s.key])}`, `Totaal incl. vaste kosten: ${euro(c.totaal)}`]);
+}
 function renderCosts(s){
   const rows = costMonths(s).reverse();
   document.getElementById('costs').classList.toggle('hidden', !rows.length);
@@ -790,7 +796,12 @@ function render(){
         tooltip: tooltipOpts({
           title: items => items.length ? slotLabel(level, slots[items[0].dataIndex], true) + (cum ? ' (cumulatief)' : '') : '',
           label: it => { const d = it.dataset, i = it.dataIndex; return `${d.label}: ${fmt(it.raw, dec)} ${unit}${d._part[i] ? ' (onvolledig)' : d._est[i] ? ' (deels geschat)' : ''}`; },
-          footer: items => { const v = items.filter(i => i.raw != null); if (v.length < 2) return ''; return `${v[0].dataset.label} t.o.v. ${v[1].dataset.label}: ${fmtPct(pct(v[0].raw, v[1].raw))}`; }
+          footer: items => {
+            const v = items.filter(i => i.raw != null), out = [];
+            if (v.length >= 2) out.push(`${v[0].dataset.label} t.o.v. ${v[1].dataset.label}: ${fmtPct(pct(v[0].raw, v[1].raw))}`);
+            if (items.length && level === 'month' && !cum) out.push(...costLines(s, sel, slotMonth(level, slots[items[0].dataIndex]) + 1));
+            return out;
+          }
         })
       },
       scales: axisOpts(max, unit, true)
