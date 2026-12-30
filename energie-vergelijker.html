@@ -185,7 +185,7 @@ details.tbl summary{cursor:pointer;font-size:14px;color:var(--text2);margin:14px
       <div class="kpis compact" id="hMeterKpis"></div>
       <details class="tbl" id="hMeterTbl"><summary>Meterstanden per dag als tabel</summary>
         <div class="tbl-wrap"><table id="tblMeter"></table></div>
-        <p class="note">Standen om 00:00 uur. Verschil = YouLess min portaal; verandering = hoeveel dat verschil in een dag opschoof.
+        <p class="note">Standen om 00:00 uur. Verschil = YouLess min portaal; tot 0,15 kWh is afronding, want het portaal geeft maar één decimaal; verandering = hoeveel dat verschil in een dag opschoof.
           Rood = meer dan 0,5 kWh verandering in een dag: dan mist of telt een van beide te veel. * = door het portaal geschat.</p></details>
     </div>
   </section>
@@ -960,6 +960,7 @@ function renderUsage(dn, rows, cur){
 
 // ---- meterstanden: YouLess naast het portaal ----
 const DIFF_WARN = 1, SHIFT_WARN = 0.5; // kWh
+const DIFF_EQUAL = 0.15; // kWh; het portaal geeft maar één decimaal, dus tot ruim 0,1 verschil is afronding
 function readingData(){ const r = window.PRIMA_DATA && window.PRIMA_DATA.standen; return r && Array.isArray(r.t) && r.t.length ? r : null; }
 // YouLess-stand op tijdstip T (ms): dichtstbijzijnde uitlezing, met het uurverbruik teruggerekend naar T
 function youlessAt(T){
@@ -995,10 +996,12 @@ function renderMeter(){
   if (portal.length) { const p = portal[portal.length - 1]; tiles += tile('Portaal, laatste stand', fmt(p.v, 1), moment(p.t) + (p.est ? ' (geschat)' : '')); }
   let note = 'Nog geen moment waarop beide standen bekend zijn.';
   if (last) {
-    const big = Math.abs(last.diff) >= DIFF_WARN, shifts = both.filter(x => x.shift != null && Math.abs(x.shift) > SHIFT_WARN).length;
-    tiles += tile('Verschil', red(fmtSigned(last.diff), big), `YouLess ${fmt(last.y, 1)} en portaal ${fmt(last.v, 1)} op ${moment(last.t)}`);
+    const big = Math.abs(last.diff) >= DIFF_WARN, equal = Math.abs(last.diff) < DIFF_EQUAL, shifts = both.filter(x => x.shift != null && Math.abs(x.shift) > SHIFT_WARN).length;
+    const sub = `YouLess ${fmt(last.y, 2)} en portaal ${fmt(last.v, 1)} op ${moment(last.t)}`;
+    tiles += equal ? `<div class="card kpi"><div class="lbl">Verschil</div><div class="val">Gelijk</div><div class="cmp">binnen de afronding van het portaal<br>${sub}</div></div>`
+      : tile('Verschil', red(fmtSigned(last.diff), big), sub);
     note = Math.abs(last.diff) > 100 ? 'Groot vast verschil: waarschijnlijk is de beginstand in de YouLess nog niet ingesteld.'
-      : big ? `⚠ Verschil van ${fmt(DIFF_WARN, 0)} kWh of meer.` : '✓ De standen komen overeen.';
+      : big ? `⚠ Verschil van ${fmt(DIFF_WARN, 0)} kWh of meer.` : equal ? '✓ De standen zijn gelijk (binnen de afronding van het portaal).' : '✓ De standen komen overeen.';
     if (shifts) note += ` Op ${shifts} ${shifts === 1 ? 'dag' : 'dagen'} schoof het verschil meer dan ${fmt(SHIFT_WARN, 1)} kWh op.`;
   }
   document.getElementById('hMeterNote').textContent = note;
