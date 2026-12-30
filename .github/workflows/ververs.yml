@@ -3,11 +3,15 @@ name: Data verversen
 on:
   schedule:
     - cron: "30 5 * * *"   # dagelijks 05:30 UTC (06:30 's winters, 07:30 's zomers): alles, ook het portaal
-    - cron: "20 * * * *"   # elk uur: nieuwe uurdata van de NAS (die draait om 5 over), portaal alleen als gisteren nog ontbreekt
+    - cron: "20 * * * *"   # vangnet: GitHub slaat geplande runs vaak over; normaal start elke NAS-upload deze workflow
   workflow_dispatch:        # handmatig starten via GitHub (ook vanuit de GitHub-app)
     inputs:
       alleen_uren:
         description: "Portaal niet opnieuw uitlezen (alleen nieuwe uurdata van de NAS)"
+        type: boolean
+        default: false
+      automatisch:
+        description: "Gestart door een NAS-upload: portaal alleen uitlezen als gisteren nog ontbreekt"
         type: boolean
         default: false
 
@@ -87,8 +91,8 @@ jobs:
           PRIMA_EMAIL: ${{ secrets.PRIMA_EMAIL }}
           PRIMA_WACHTWOORD: ${{ secrets.PRIMA_WACHTWOORD }}
           PRIMA_PAGINA_WACHTWOORD: ${{ secrets.PRIMA_PAGINA_WACHTWOORD }}
-          ALLEEN_UREN: ${{ (inputs.alleen_uren || (github.event.schedule == '20 * * * *' && steps.actueel.outputs.compleet == 'true')) && steps.portaal.outputs.cache-matched-key != '' }}
-          MAG_TERUGVALLEN: ${{ github.event.schedule == '20 * * * *' && steps.portaal.outputs.cache-matched-key != '' }}
+          ALLEEN_UREN: ${{ (inputs.alleen_uren || ((inputs.automatisch || github.event.schedule == '20 * * * *') && steps.actueel.outputs.compleet == 'true')) && steps.portaal.outputs.cache-matched-key != '' }}
+          MAG_TERUGVALLEN: ${{ (inputs.automatisch || github.event.schedule == '20 * * * *') && steps.portaal.outputs.cache-matched-key != '' }}
         run: |
           test -n "$PRIMA_PAGINA_WACHTWOORD" || { echo "Geheim PRIMA_PAGINA_WACHTWOORD ontbreekt"; exit 1; }
           UREN=""; [ -d youless-data/uren ] && UREN="--uren youless-data"

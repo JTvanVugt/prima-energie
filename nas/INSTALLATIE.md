@@ -1,14 +1,14 @@
 # Uurdata van de YouLess via de Synology NAS
 
 Elk uur leest de NAS het uurverbruik en de meterstand uit de YouLess en zet ze in de privé-repository
-`prima-energie-data` op GitHub. Om 20 over het uur maakt GitHub de pagina opnieuw, met
-het verbruik erin.
+`prima-energie-data` op GitHub. Elke upload start daar een kleine workflow, die de pagina
+opnieuw laat maken met het verbruik erin.
 
 ```
-YouLess ──► NAS (elk uur, 5 over) ──► prima-energie-data (privé) ──► pagina (20 over)
+YouLess ──► NAS (elk uur, 5 over) ──► prima-energie-data (privé) ──► pagina (rond 10 over)
 ```
 
-## 1. Twee GitHub-sleutels maken
+## 1. GitHub-sleutels maken
 
 Ga op github.com naar **Settings → Developer settings → Personal access tokens →
 Fine-grained tokens → Generate new token**. Maak er twee:
@@ -33,6 +33,16 @@ Plak de sleutel als erom gevraagd wordt. (Of via github.com: repository `prima-e
 → Settings → Secrets and variables → Actions → New repository secret, naam `DATA_TOKEN`.)
 
 **Sleutel A** komt in stap 2 op de NAS.
+
+**Sleutel C** laat een upload de pagina verversen: alleen toegang tot `prima-energie`, met
+het recht **Actions: Read and write**. Zet hem als geheim in de data-repository:
+
+```
+gh secret set VERVERS_TOKEN --repo JTvanVugt/prima-energie-data
+```
+
+De workflow staat in `prima-energie-data`: `.github/workflows/ververs-pagina.yml`. Is sleutel C
+verlopen, dan ververst de pagina alleen nog via de planning van GitHub, die vaak uren achterloopt.
 
 ## 2. Script op de NAS zetten
 
@@ -74,7 +84,7 @@ Selecteer de taak en klik **Uitvoeren**. In de map verschijnen:
 
 ## Controleren
 
-- Na de eerstvolgende keer "20 over het uur" staat onder de uurprijzen het blok
+- Een paar minuten na de eerstvolgende upload (5 over het uur) staat boven de uurprijzen het blok
   **Verbruik** op de pagina.
 - Onderaan "Per uur" staat **Meterstand controleren**: de YouLess-stand naast die van het
   portaal. Is er een groot vast verschil, stel dan in de YouLess de beginstand in op wat de

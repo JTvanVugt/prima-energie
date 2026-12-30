@@ -1,6 +1,6 @@
 """
 Leest het uurverbruik en de meterstand uit de YouLess LS120 en zet ze in een privé GitHub-repository.
-De energiepagina haalt het daar elk uur op (GitHub Actions, om 20 over het uur). Bedoeld om elk uur te draaien op de
+Elke upload laat GitHub Actions de energiepagina verversen. Bedoeld om elk uur te draaien op de
 Synology NAS (DSM Taakplanner). Alleen Python-standaardbibliotheek, werkt vanaf Python 3.8.
 
 Gebruik:
