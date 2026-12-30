@@ -219,6 +219,12 @@ details.tbl summary{cursor:pointer;font-size:14px;color:var(--text2);margin:14px
     <p class="note">† = onvolledige periode (dagen ontbreken, bijv. lopende maand) · * = bevat door het portaal geschatte (geïnterpoleerde) dagen.</p>
     <p class="note" id="weatherStatus"></p>
 
+    <div id="costs" class="hidden">
+      <div class="section-h"><h2>Kosten per maand</h2></div>
+      <div class="tbl-wrap" style="max-height:none"><table id="tblCosts"></table></div>
+      <p class="note">Bron: Prima Energie. Vaste kosten = vastrecht, meter en de overige vaste post; die tellen in de lopende maand per dag mee. Warmte en tapwater hebben dezelfde prijs per GJ. Elektriciteit en koeling zitten hier niet in. † = lopende maand.</p>
+    </div>
+
     <div class="section-h"><h2>Jaaroverzicht</h2></div>
     <div class="tbl-wrap" style="max-height:none"><table id="tblYears"></table></div>
 
@@ -661,7 +667,29 @@ function renderKpis(s){
     kpiTile(`Dit jaar t/m ${fmtDate(L)}`, s, ymdToDn(Y, 1, 1), L) +
     kpiTile(mLabel, s, ma, L, note) +
     kpiTile('Laatste 30 dagen', s, L - 29, L) +
-    kpiTile('Laatste 7 dagen', s, L - 6, L);
+    kpiTile('Laatste 7 dagen', s, L - 6, L) + costTile(s);
+}
+
+// ---- kosten per maand (portaal, alleen warmte en tapwater) ----
+const euro = v => `€ ${fmt(v, 2)}`;
+function costMonths(s){
+  const k = window.PRIMA_DATA && window.PRIMA_DATA.kosten;
+  if (!s || !['warmte', 'tapwater'].includes(s.key) || !Array.isArray(k)) return [];
+  return k.map(x => { const last = localDn(x.e * 1000) - 1, [y, m] = dnToYMD(last); return {...x, last, y, m}; }); // e = middernacht na de laatste dag
+}
+function costTile(s){
+  const c = costMonths(s).pop(); if (!c) return '';
+  const [ty, tm] = dnToYMD(localDn(Date.now())), q = c[s.key], cost = c['k_' + s.key];
+  const label = c.y === ty && c.m === tm ? `Kosten deze maand t/m ${fmtDate(c.last)}` : `Kosten ${MONTH[c.m-1]} ${c.y}`;
+  return `<div class="card kpi"><div class="lbl">${label}</div><div class="val">${euro(cost)}</div>
+    <div class="cmp">${q > 0 ? `${fmt(q, 3)} GJ × ${euro((c.k_warmte + c.k_tapwater) / (c.warmte + c.tapwater))}<br>` : ''}Warmte, tapwater en vaste kosten samen: <span class="delta">${euro(c.totaal)}</span></div></div>`;
+}
+function renderCosts(s){
+  const rows = costMonths(s).reverse();
+  document.getElementById('costs').classList.toggle('hidden', !rows.length);
+  document.getElementById('tblCosts').innerHTML = !rows.length ? '' :
+    '<thead><tr><th>Maand</th><th>Warmte (GJ)</th><th>Tapwater (GJ)</th><th>Warmte</th><th>Tapwater</th><th>Vaste kosten</th><th>Totaal</th></tr></thead><tbody>' +
+    rows.map(r => `<tr><td>${MONTH[r.m-1]} ${r.y}${r.vol ? '' : '†'}</td><td>${fmt(r.warmte, 3)}</td><td>${fmt(r.tapwater, 3)}</td><td>${euro(r.k_warmte)}</td><td>${euro(r.k_tapwater)}</td><td>${euro(r.vast)}</td><td><b>${euro(r.totaal)}</b></td></tr>`).join('') + '</tbody>';
 }
 
 // ---- grafieken + tabellen ----
@@ -800,6 +828,7 @@ function render(){
   document.getElementById('tblPeriod').innerHTML = h + '</tbody>';
   lastTable = {csv: csv.join('\n'), name: `${s.key}_${level}${cum ? '_cumulatief' : ''}.csv`};
 
+  renderCosts(s);
   renderYearTable(s, ys, metric, wOK);
 }
 

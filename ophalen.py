@@ -42,10 +42,12 @@ PARAMS = {  # parameter-id -> bestandsnaam
     2211: "koeling",
     2212: "kwh",
 }
+WONING = 363  # groep van de woning op het portaal (prima-power.nl/verbruik/883/363): kosten per maand
 HERE = Path(__file__).resolve().parent
 INPUT = HERE / "Input"
 DATAJS = HERE / "data.js"
 OPGEHAALD = INPUT / "opgehaald.json"  # wanneer het portaal voor het laatst helemaal is uitgelezen
+KOSTEN = INPUT / "kosten.json"  # kosten per maand; groeit aan, want het portaal toont misschien niet alles
 LOG = HERE / "ophalen.log"
 CRED_TARGET = "Prima Energie vergelijker (prima-power.nl)"
 TASK_NAME = "Prima Energie ophalen"
@@ -182,6 +184,50 @@ class Portal:
             raise ValueError(f"Onverwacht antwoord voor parameter {pid}")
         return data, raw
 
+    def usage(self, group):
+        """Verbruik en kosten per maand (de tabellen op /verbruik)."""
+        r = self._req(f"{BASE}/api/group/{group}?action=usage",
+                      headers={"Accept": "application/json", "X-Requested-With": "XMLHttpRequest",
+                               "Referer": f"{BASE}/verbruik"})
+        return json.loads(r.read().decode("utf-8"))["usage_blocks"]
+
+
+# ---------------------------------------------------------------- kosten per maand
+def cost_month(b: dict) -> dict:
+    """Eén maand: verbruik (GJ) en kosten (euro). Het portaal zet de kosten van warmte en tapwater samen
+    bij 'hot' (zelfde prijs per GJ); hier worden ze naar verbruik gesplitst."""
+    sec = lambda s: int(dt.datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp())
+    hot, tap = b["specs"]["hot"], b["specs"]["hot_water"]
+    q_hot, q_tap = float(hot["diff"] or 0), float(tap["diff"] or 0)
+    c_hot, c_tap = float(hot["cost"] or 0), float(tap["cost"] or 0)
+    if not c_tap and q_hot + q_tap > 0:
+        c_tap = c_hot * q_tap / (q_hot + q_tap)
+        c_hot -= c_tap
+    total = float(b["cost"]["hot_cold"]["cost"])
+    return {"s": sec(b["start"]), "e": sec(b["end"]), "vol": bool(b.get("full")),
+            "warmte": round(q_hot, 3), "tapwater": round(q_tap, 3),
+            "k_warmte": round(c_hot, 2), "k_tapwater": round(c_tap, 2),
+            "vast": round(total - c_hot - c_tap, 2), "totaal": round(total, 2)}
+
+
+def load_costs() -> dict:
+    try:
+        d = json.loads(KOSTEN.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def update_costs(blocks: list) -> int:
+    """Voegt de maanden van het portaal toe aan kosten.json; eerder bewaarde maanden blijven staan."""
+    months = load_costs()
+    for b in blocks:
+        months[b["middle"][:7]] = cost_month(b)
+    tmp = KOSTEN.with_suffix(".tmp")
+    tmp.write_text(json.dumps(months, indent=1, sort_keys=True), encoding="utf-8")
+    tmp.replace(KOSTEN)
+    return len(months)
+
 
 # ---------------------------------------------------------------- data.js (compact formaat)
 def num(x):
@@ -283,6 +329,9 @@ def write_datajs(params: list) -> None:
     payload = {"generated": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
                "portaal": portal_time(),
                "params": [compact(p) for p in params]}
+    costs = load_costs()
+    if costs:
+        payload["kosten"] = [costs[m] for m in sorted(costs)]
     if HOURS_DIR:
         hours = load_hours(HOURS_DIR)
         if hours:
@@ -438,6 +487,10 @@ def fetch(quiet: bool, relogin: bool) -> int:
             last = data["values"][-1].get("created_at", "?")
             log(f"  {name:<9} ({pid}): {len(data['values'])} waarden, laatste {last[:10]}", quiet)
             results.append(data)
+        try:  # de meterstanden gaan door, ook als dit mislukt (geen bedragen in het logboek: dat is openbaar in de cloud)
+            log(f"  kosten   : {update_costs(portal.usage(WONING))} maanden", quiet)
+        except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            log(f"Waarschuwing: kosten niet bijgewerkt ({type(e).__name__})", quiet)
         now = dt.datetime.now().astimezone().isoformat(timespec="seconds")
         OPGEHAALD.write_text(json.dumps({"opgehaald": now}), encoding="utf-8")
     except LoginError as e:
